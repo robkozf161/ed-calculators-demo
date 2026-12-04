@@ -160,6 +160,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
                     convert: { "mmol/l": 1, "mg/dl": 1 / 10.41 }, windowHours: 24 },
       CK:         { label: "CK (creatine kinase)", loinc: ["2157-6"], text: /^c(p)?k\b|creatine kinase|creatine phosphokinase/i, unit: "U/L",
                     convert: { "u/l": 1, "iu/l": 1, "[iu]/l": 1 }, windowHours: 24 },
+      SALICYLATE: { label: "Salicylate", loinc: ["4024-6", "3693-9"], text: /salicyl|aspirin level|\basa\b/i, unit: "mg/dL",
+                    convert: { "mg/dl": 1, "mg/l": 0.1, "ug/ml": 0.1, "µg/ml": 0.1, "mcg/ml": 0.1, "mmol/l": 13.81 }, windowHours: 24, belowDetectionAsZero: true },
       TROPONIN:    { label: "Troponin", loinc: ["10839-9", "42757-5", "49563-0", "89579-7", "6598-7", "67151-1", "48425-3", "48426-1"], text: /troponin|\btn[it]\b|hs-?tn/i,
                      unit: null /* compared to its own upper reference limit, so units are kept as sent */, convert: null, windowHours: 24 }
     },
@@ -1409,7 +1411,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   function deltaRatio(ag, normalAg, hco3) { return (ag - normalAg) / (24 - hco3); }
   function deltaDelta(ag, normalAg, hco3) { return (ag - normalAg) - (24 - hco3); }
   // Teaching thresholds for the "consider" panel (listed in the evidence log for verification).
-  const AGT = { bunHigh: 60, bunMild: 30, lactHigh: 4, lactMild: 2, bhbHigh: 3, bhbMild: 0.6, ckRhabdo: 1000, ckMarked: 5000 };
+  const AGT = { bunHigh: 60, bunMild: 30, lactHigh: 4, lactMild: 2, bhbHigh: 3, bhbMild: 0.6, ckRhabdo: 1000, ckMarked: 5000, asaToxic: 30, asaSevere: 90 };
   {
     const G1 = "Electrolytes", G2 = "Related labs (optional; feed the Consider panel)";
     const inputs = [
@@ -1423,12 +1425,13 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       { key: "lact", group: G2, label: "Lactate (lactic acid)", type: "number", unit: "mmol/L", dp: 1, auto: { kind: "lab", key: "LACTATE" } },
       { key: "bhb", group: G2, label: "Beta-hydroxybutyrate (BHB)", type: "number", unit: "mmol/L", dp: 1, auto: { kind: "lab", key: "BHB" } },
       { key: "etoh", group: G2, label: "Ethanol (EtOH)", type: "number", unit: "mg/dL", dp: 0, auto: { kind: "lab", key: "ETHANOL" } },
-      { key: "ck", group: G2, label: "CK (CPK)", type: "number", unit: "U/L", dp: 0, auto: { kind: "lab", key: "CK" } }
+      { key: "ck", group: G2, label: "CK (CPK)", type: "number", unit: "U/L", dp: 0, auto: { kind: "lab", key: "CK" } },
+      { key: "asa", group: G2, label: "Salicylate level", type: "number", unit: "mg/dL", dp: 1, auto: { kind: "lab", key: "SALICYLATE" } }
     ];
 
     function considerPanel(v, elevated) {
       const out = [], n = k => U.has(v[k]) ? Number(v[k]) : null;
-      const bun = n("bun"), cr = n("creat"), lact = n("lact"), bhb = n("bhb"), etoh = n("etoh"), ck = n("ck");
+      const bun = n("bun"), cr = n("creat"), lact = n("lact"), bhb = n("bhb"), etoh = n("etoh"), ck = n("ck"), asa = n("asa");
       const crTxt = cr != null ? " (creatinine " + cr + ")" : "; check creatinine";
       if (bun == null) out.push("BUN: not available. Renal failure (uremia) is a common cause of a high anion gap.");
       else if (bun >= AGT.bunHigh) out.push("BUN " + bun + " mg/dL: SIGNIFICANTLY ELEVATED" + crTxt + ". Uremia may be contributing to the anion gap. Uremic acidosis usually appears once GFR is below about 20 mL/min.");
@@ -1449,7 +1452,12 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       else if (ck >= AGT.ckMarked) out.push("CK " + ck + " U/L: MARKEDLY ELEVATED. Rhabdomyolysis; released organic acids and phosphate can add to the gap, and AKI risk is higher.");
       else if (ck >= AGT.ckRhabdo) out.push("CK " + ck + " U/L: elevated, consistent with rhabdomyolysis. May contribute.");
       else out.push("CK " + ck + " U/L: not in the rhabdomyolysis range.");
-      if (elevated) out.push("Not covered above: salicylate level, toxic alcohols (osmolal gap), metformin, iron, isoniazid, D-lactate, pyroglutamic acid (chronic acetaminophen).");
+      if (asa == null) out.push("Salicylate: not resulted. Consider ordering for any unexplained high anion gap, especially with tachypnea, tinnitus, or a mixed respiratory alkalosis + metabolic acidosis.");
+      else if (asa >= AGT.asaSevere) out.push("Salicylate " + asa + " mg/dL: SEVERE TOXICITY RANGE. Contact poison control and nephrology now about hemodialysis (EXTRIP criteria). Repeat levels every 2 h.");
+      else if (asa > AGT.asaToxic) out.push("Salicylate " + asa + " mg/dL: TOXIC RANGE. Salicylate is likely contributing to the anion gap. Repeat levels every 2 h (absorption can be delayed); consider bicarbonate and poison control.");
+      else if (asa > 0) out.push("Salicylate " + asa + " mg/dL: detectable, within the usual therapeutic range (≤ 30). A single level can miss a still-rising level after ingestion; repeat if the story fits. Chronic toxicity can occur at lower levels.");
+      else out.push("Salicylate: not detected.");
+      if (elevated) out.push("Not covered above: toxic alcohols (osmolal gap), metformin, iron, isoniazid, D-lactate, pyroglutamic acid (chronic acetaminophen).");
       return out;
     }
 
@@ -1494,7 +1502,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       return { complete: true, missing: [], score: used, scoreLabel: "AG " + used, level, category: cat, interpretation: interp, details, sections };
     }
     mods.push({ id: "anion-gap", title: "Anion Gap + Delta-Delta", subtitle: "Albumin correction, delta-delta, and labs to consider", category: "Chemistry / Tox",
-      synonyms: ["anion gap", "agma", "delta delta", "delta gap", "delta ratio", "acidosis", "dka", "lactate", "ketones", "uremia", "rhabdo"], inputs, compute,
+      synonyms: ["anion gap", "agma", "delta delta", "delta gap", "delta ratio", "acidosis", "dka", "lactate", "ketones", "uremia", "rhabdo", "salicylate", "aspirin"], inputs, compute,
       exportsForTest: { anionGap, deltaRatio, deltaDelta, AGT },
       guide: { title: "How to read the delta-delta", items: [
         "Why: a high anion gap tells you an unmeasured acid was added. The delta-delta asks whether that acid explains ALL of the drop in bicarbonate, or whether a second acid-base problem is hiding.",
@@ -1509,7 +1517,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       evidence: "Kraut & Madias, CJASN 2007; Figge, Crit Care Med 1998 (+2.5 per g/dL albumin); Rastegar, JASN 2007 (delta ratio). Delta-ratio bands and Consider-panel thresholds are teaching conventions.",
       caveats: ["Normal anion gap depends on the analyzer (many modern analyzers run about 3–11). Set the local value in the configuration.",
         "Interpret with a blood gas: the delta-delta assumes a primary metabolic acidosis and a normal bicarbonate of 24.",
-        "Consider-panel cutoffs (BUN ≥ 60, lactate ≥ 2 / ≥ 4, BHB ≥ 0.6 / ≥ 3, CK ≥ 1000 / ≥ 5000) are teaching thresholds, not validated decision rules."],
+        "Consider-panel cutoffs (BUN ≥ 60, lactate ≥ 2 / ≥ 4, BHB ≥ 0.6 / ≥ 3, CK ≥ 1000 / ≥ 5000, salicylate > 30 / ≥ 90) are teaching thresholds, not validated decision rules."],
       references: [
         U.ref("Kraut JA, Madias NE. Serum anion gap: its uses and limitations in clinical medicine. Clin J Am Soc Nephrol. 2007;2(1):162-174.", "Serum anion gap: its uses and limitations in clinical medicine"),
         U.ref("Figge J, Jabor A, Kazda A, Fencl V. Anion gap and hypoalbuminemia. Crit Care Med. 1998;26(11):1807-1810.", "Anion gap and hypoalbuminemia Figge"),
@@ -1818,7 +1826,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
         lab("2951-2", "Sodium", 138, "mmol/L", 1), lab("2075-0", "Chloride", 98, "mmol/L", 1), lab("2028-9", "CO2, total", 12, "mmol/L", 1),
         lab("2345-7", "Glucose", 90, "mg/dL", 1), lab("3094-0", "BUN", 14, "mg/dL", 1), lab("2692-2", "Osmolality, serum", 320, "mOsm/kg", 1),
         lab("5643-2", "Ethanol", "<10", "mg/dL", 1), lab("1751-7", "Albumin", 2.8, "g/dL", 1), lab("17861-6", "Calcium", 7.6, "mg/dL", 1),
-        lab("2524-7", "Lactate", 3.1, "mmol/L", 1), lab("53060-9", "Beta-hydroxybutyrate", 0.4, "mmol/L", 1), lab("2157-6", "CK", 640, "U/L", 1), lab("2160-0", "Creatinine", 1.1, "mg/dL", 1),
+        lab("2524-7", "Lactate", 3.1, "mmol/L", 1), lab("53060-9", "Beta-hydroxybutyrate", 0.4, "mmol/L", 1), lab("2157-6", "CK", 640, "U/L", 1), lab("2160-0", "Creatinine", 1.1, "mg/dL", 1), lab("4024-6", "Salicylate", "<3", "mg/dL", 1),
         vit("8867-4", "Pulse", 112, "/min", 0.2), vit("9279-1", "Resp rate", 28, "/min", 0.2), bp(118, 70, 0.2)],
       conditions: [], meds: [] },
 
