@@ -29,7 +29,7 @@ main { padding: 12px 18px 30px; max-width: 900px; }
 h1 { font-size: 20px; margin: 4px 0 0; } .subtitle { margin: 2px 0 10px; color: var(--muted); }
 .result { border-radius:10px; padding:10px 14px; margin-bottom:12px; border:1px solid var(--line); position: sticky; top: 52px; z-index: 3; }
 .result .big { font-size: 22px; font-weight: 800; } .result .cat { font-weight:700; } .result p { margin: 4px 0; }
-.result .det { margin: 4px 0; padding-left: 18px; font-size: 13px; } .result .missing { font-style: italic; }
+.result .det { margin: 4px 0; padding-left: 18px; font-size: 13px; } .result .sec h4 { margin: 10px 0 2px; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; } .result .missing { font-style: italic; }
 .lvl-low { background:var(--lowbg); border-color:#a9d8bb; } .lvl-low .big, .lvl-low .cat { color:var(--low); }
 .lvl-mod { background:var(--modbg); border-color:#efd29a; } .lvl-mod .big, .lvl-mod .cat { color:var(--mod); }
 .lvl-high { background:var(--highbg); border-color:#f1b7b0; } .lvl-high .big, .lvl-high .cat { color:var(--high); }
@@ -153,6 +153,13 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
                     convert: { "pg/ml": 1, "ng/l": 1 }, windowHours: 72 },
       TROPONIN_T: { label: "Troponin T (hs)", loinc: ["67151-1", "6598-7"], text: /troponin t|\btnt\b|hs-?tnt/i, unit: "ng/L",
                     convert: { "ng/l": 1, "pg/ml": 1, "ng/ml": 1000, "ug/l": 1000, "µg/l": 1000 }, windowHours: 24 },
+      // added for the anion gap "consider" panel (LOINC codes to confirm against the local lab build; text matching is the backup)
+      LACTATE:    { label: "Lactate", loinc: ["2524-7", "32693-4", "2518-9", "2519-7", "32133-1"], text: /lactate|lactic acid/i, unit: "mmol/L",
+                    convert: { "mmol/l": 1, "meq/l": 1, "mg/dl": 1 / 9.008 }, windowHours: 24 },
+      BHB:        { label: "Beta-hydroxybutyrate", loinc: ["53060-9", "2125-3", "73900-3"], text: /hydroxybutyr|\bbhb\b|b-?ohb|beta.?hydroxy/i, unit: "mmol/L",
+                    convert: { "mmol/l": 1, "mg/dl": 1 / 10.41 }, windowHours: 24 },
+      CK:         { label: "CK (creatine kinase)", loinc: ["2157-6"], text: /^c(p)?k\b|creatine kinase|creatine phosphokinase/i, unit: "U/L",
+                    convert: { "u/l": 1, "iu/l": 1, "[iu]/l": 1 }, windowHours: 24 },
       TROPONIN:    { label: "Troponin", loinc: ["10839-9", "42757-5", "49563-0", "89579-7", "6598-7", "67151-1", "48425-3", "48426-1"], text: /troponin|\btn[it]\b|hs-?tn/i,
                      unit: null /* compared to its own upper reference limit, so units are kept as sent */, convert: null, windowHours: 24 }
     },
@@ -1397,17 +1404,55 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       ] });
   }
 
-  // ---------- Anion gap with albumin correction and delta ratio ----------
+  // ---------- Anion gap + delta-delta, with albumin correction and a "consider" lab panel ----------
   function anionGap(na, cl, hco3) { return na - (cl + hco3); }
   function deltaRatio(ag, normalAg, hco3) { return (ag - normalAg) / (24 - hco3); }
+  function deltaDelta(ag, normalAg, hco3) { return (ag - normalAg) - (24 - hco3); }
+  // Teaching thresholds for the "consider" panel (listed in the evidence log for verification).
+  const AGT = { bunHigh: 60, bunMild: 30, lactHigh: 4, lactMild: 2, bhbHigh: 3, bhbMild: 0.6, ckRhabdo: 1000, ckMarked: 5000 };
   {
+    const G1 = "Electrolytes", G2 = "Related labs (optional; feed the Consider panel)";
     const inputs = [
-      { key: "na", label: "Sodium", type: "number", unit: "mmol/L", dp: 0, auto: { kind: "lab", key: "SODIUM" }, required: true },
-      { key: "cl", label: "Chloride", type: "number", unit: "mmol/L", dp: 0, auto: { kind: "lab", key: "CHLORIDE" }, required: true },
-      { key: "hco3", label: "Bicarbonate (total CO2)", type: "number", unit: "mmol/L", dp: 0, auto: { kind: "lab", key: "BICARB" }, required: true },
-      { key: "alb", label: "Albumin (optional, for correction)", type: "number", unit: "g/dL", dp: 1, auto: { kind: "lab", key: "ALBUMIN" } },
-      { key: "normalAg", label: "Upper limit of normal anion gap for the local analyzer", type: "number", unit: "mmol/L", default: C.FALLBACK.anionGapUpper, required: true }
+      { key: "na", group: G1, label: "Sodium", type: "number", unit: "mmol/L", dp: 0, auto: { kind: "lab", key: "SODIUM" }, required: true },
+      { key: "cl", group: G1, label: "Chloride", type: "number", unit: "mmol/L", dp: 0, auto: { kind: "lab", key: "CHLORIDE" }, required: true },
+      { key: "hco3", group: G1, label: "Bicarbonate (total CO2)", type: "number", unit: "mmol/L", dp: 0, auto: { kind: "lab", key: "BICARB" }, required: true },
+      { key: "alb", group: G1, label: "Albumin (for correction)", type: "number", unit: "g/dL", dp: 1, auto: { kind: "lab", key: "ALBUMIN" } },
+      { key: "normalAg", group: G1, label: "Upper limit of normal anion gap for the local analyzer", type: "number", unit: "mmol/L", default: C.FALLBACK.anionGapUpper, required: true },
+      { key: "bun", group: G2, label: "BUN", type: "number", unit: "mg/dL", dp: 0, auto: { kind: "lab", key: "BUN" } },
+      { key: "creat", group: G2, label: "Creatinine", type: "number", unit: "mg/dL", dp: 2, auto: { kind: "lab", key: "CREAT" } },
+      { key: "lact", group: G2, label: "Lactate (lactic acid)", type: "number", unit: "mmol/L", dp: 1, auto: { kind: "lab", key: "LACTATE" } },
+      { key: "bhb", group: G2, label: "Beta-hydroxybutyrate (BHB)", type: "number", unit: "mmol/L", dp: 1, auto: { kind: "lab", key: "BHB" } },
+      { key: "etoh", group: G2, label: "Ethanol (EtOH)", type: "number", unit: "mg/dL", dp: 0, auto: { kind: "lab", key: "ETHANOL" } },
+      { key: "ck", group: G2, label: "CK (CPK)", type: "number", unit: "U/L", dp: 0, auto: { kind: "lab", key: "CK" } }
     ];
+
+    function considerPanel(v, elevated) {
+      const out = [], n = k => U.has(v[k]) ? Number(v[k]) : null;
+      const bun = n("bun"), cr = n("creat"), lact = n("lact"), bhb = n("bhb"), etoh = n("etoh"), ck = n("ck");
+      const crTxt = cr != null ? " (creatinine " + cr + ")" : "; check creatinine";
+      if (bun == null) out.push("BUN: not available. Renal failure (uremia) is a common cause of a high anion gap.");
+      else if (bun >= AGT.bunHigh) out.push("BUN " + bun + " mg/dL: SIGNIFICANTLY ELEVATED" + crTxt + ". Uremia may be contributing to the anion gap. Uremic acidosis usually appears once GFR is below about 20 mL/min.");
+      else if (bun >= AGT.bunMild) out.push("BUN " + bun + " mg/dL: elevated" + crTxt + ", but usually not enough on its own to explain a high gap.");
+      else out.push("BUN " + bun + " mg/dL: not elevated. Uremia is unlikely to be the cause.");
+      if (lact == null) out.push("Lactate: not resulted. Consider ordering (sepsis, shock, seizure, metformin, toxins).");
+      else if (lact >= AGT.lactHigh) out.push("Lactate " + lact + " mmol/L: MARKEDLY ELEVATED. Lactic acidosis is likely a major contributor.");
+      else if (lact >= AGT.lactMild) out.push("Lactate " + lact + " mmol/L: elevated. May contribute part of the gap.");
+      else out.push("Lactate " + lact + " mmol/L: normal.");
+      if (bhb == null) out.push("Beta-hydroxybutyrate: not resulted. Consider ordering (diabetic, alcoholic or starvation ketoacidosis).");
+      else if (bhb >= AGT.bhbHigh) out.push("BHB " + bhb + " mmol/L: KETOACIDOSIS RANGE. DKA if glucose is high; alcoholic or starvation ketoacidosis if glucose is normal or low.");
+      else if (bhb >= AGT.bhbMild) out.push("BHB " + bhb + " mmol/L: ketosis. May contribute part of the gap.");
+      else out.push("BHB " + bhb + " mmol/L: not elevated.");
+      if (etoh == null) out.push("Ethanol: not resulted. Consider ordering. Ethanol does not raise the anion gap itself, but points to alcoholic ketoacidosis and raises the osmolal gap.");
+      else if (etoh > 0) out.push("Ethanol " + etoh + " mg/dL: present. Ethanol itself does not raise the anion gap; think alcoholic ketoacidosis (check BHB) and co-ingestions. Use the Osmolal Gap calculator to look for toxic alcohols.");
+      else out.push("Ethanol: not detected. If the anion gap is unexplained, check the osmolal gap for methanol or ethylene glycol.");
+      if (ck == null) out.push("CK: not resulted. Consider ordering if there was a down time, seizure, trauma or a stimulant ingestion (rhabdomyolysis).");
+      else if (ck >= AGT.ckMarked) out.push("CK " + ck + " U/L: MARKEDLY ELEVATED. Rhabdomyolysis; released organic acids and phosphate can add to the gap, and AKI risk is higher.");
+      else if (ck >= AGT.ckRhabdo) out.push("CK " + ck + " U/L: elevated, consistent with rhabdomyolysis. May contribute.");
+      else out.push("CK " + ck + " U/L: not in the rhabdomyolysis range.");
+      if (elevated) out.push("Not covered above: salicylate level, toxic alcohols (osmolal gap), metformin, iron, isoniazid, D-lactate, pyroglutamic acid (chronic acetaminophen).");
+      return out;
+    }
+
     function compute(v) {
       const missing = U.missing(inputs, v, ["na", "cl", "hco3", "normalAg"]);
       if (missing.length) return { complete: false, missing, scoreLabel: "Incomplete", level: "info", details: [] };
@@ -1415,38 +1460,61 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       const hasAlb = U.has(v.alb);
       const agc = hasAlb ? U.r1(ag + 2.5 * (4 - Number(v.alb))) : null;
       const used = hasAlb ? agc : ag;
-      const nAg = Number(v.normalAg);
+      const nAg = Number(v.normalAg), hco3 = Number(v.hco3);
       const details = ["Anion gap = " + v.na + " − (" + v.cl + " + " + v.hco3 + ") = " + ag];
       if (hasAlb) details.push("Albumin-corrected AG = " + ag + " + 2.5 × (4 − " + v.alb + ") = " + agc);
+      const dd = [];
       let interp, level, cat;
-      if (used > nAg) {
+      const elevated = used > nAg;
+      if (elevated) {
         level = "high"; cat = "Elevated anion gap" + (hasAlb ? " (albumin-corrected)" : "");
-        interp = "Anion gap metabolic acidosis pattern. Consider lactate, ketones, renal failure, toxic alcohols (check osmolal gap), salicylate, and other ingestions.";
-        if (Number(v.hco3) < 24) {
-          const dr = Math.round(deltaRatio(used, nAg, Number(v.hco3)) * 100) / 100;
-          const dri = dr < 0.4 ? "< 0.4: hyperchloremic normal-gap acidosis predominates"
-            : dr < 0.8 ? "0.4–0.8: combined high-gap and normal-gap acidosis"
-            : dr <= 2 ? "0.8–2: pure high anion gap acidosis (DKA often near 1, lactic acidosis often 1.6)"
-            : "> 2: high-gap acidosis plus a concurrent metabolic alkalosis (or pre-existing compensated respiratory acidosis)";
-          details.push("Delta ratio = (" + used + " − " + nAg + ") / (24 − " + v.hco3 + ") = " + dr + " → " + dri);
+        interp = "Anion gap metabolic acidosis pattern. See the Consider panel below for the likely sources.";
+        const dAG = U.r1(used - nAg), dHCO3 = U.r1(24 - hco3), ddv = U.r1(deltaDelta(used, nAg, hco3)), corr = U.r1(hco3 + dAG);
+        dd.push("ΔAG (acid added) = " + used + " − " + nAg + " = " + dAG);
+        dd.push("ΔHCO3 (bicarbonate used up) = 24 − " + hco3 + " = " + dHCO3);
+        dd.push("Delta-delta = ΔAG − ΔHCO3 = " + (ddv > 0 ? "+" : "") + ddv + "; corrected bicarbonate (HCO3 + ΔAG) = " + corr);
+        if (hco3 < 24) {
+          const dr = Math.round(deltaRatio(used, nAg, hco3) * 100) / 100;
+          const dri = dr < 0.4 ? "< 0.4: a normal-gap (hyperchloremic) acidosis is the main process; the gap acid explains little of the low bicarbonate"
+            : dr < 0.8 ? "0.4–0.8: MIXED. A high-gap acidosis plus a normal-gap (hyperchloremic) acidosis; bicarbonate is lower than the gap explains"
+            : dr <= 2 ? "0.8–2: PURE high anion gap acidosis. The drop in bicarbonate matches the added acid (DKA often near 1; lactic acidosis often about 1.6)"
+            : "> 2: MIXED. A high-gap acidosis plus a metabolic alkalosis (vomiting, diuretics, NG suction) or a pre-existing compensated respiratory acidosis; bicarbonate is higher than expected";
+          dd.push("Delta ratio = (" + used + " − " + nAg + ") / (24 − " + hco3 + ") = " + dr + " → " + dri);
+        } else {
+          dd.push("Bicarbonate is 24 or higher despite a high gap: a concurrent metabolic alkalosis (or compensated respiratory acidosis) is likely.");
         }
       } else {
         level = "low"; cat = "Not elevated (≤ " + nAg + ")";
-        interp = Number(v.hco3) < 22 ? "Low bicarbonate with a normal anion gap: consider normal-gap (hyperchloremic) acidosis — GI bicarbonate loss, RTA, saline loading — or respiratory alkalosis compensation."
+        interp = hco3 < 22 ? "Low bicarbonate with a normal anion gap: consider normal-gap (hyperchloremic) acidosis — GI bicarbonate loss, RTA, saline loading — or respiratory alkalosis compensation."
           : "Anion gap not elevated.";
         if (!hasAlb) details.push("Low albumin lowers the anion gap and can hide a high-gap acidosis. Add albumin to correct.");
+        dd.push("Delta-delta only applies when the anion gap is elevated.");
       }
-      return { complete: true, missing: [], score: used, scoreLabel: "AG " + used, level, category: cat, interpretation: interp, details };
+      const sections = [{ title: "Delta-delta", items: dd }, { title: "Consider", items: considerPanel(v, elevated) }];
+      return { complete: true, missing: [], score: used, scoreLabel: "AG " + used, level, category: cat, interpretation: interp, details, sections };
     }
-    mods.push({ id: "anion-gap", title: "Anion Gap + Delta Ratio", subtitle: "With albumin correction", category: "Chemistry / Tox",
-      synonyms: ["anion gap", "agma", "delta delta", "acidosis", "dka"], inputs, compute, exportsForTest: { anionGap, deltaRatio },
-      evidence: "Kraut & Madias, CJASN 2007; Figge, Crit Care Med 1998 (+2.5 per g/dL albumin). Delta-ratio bands are teaching conventions.",
+    mods.push({ id: "anion-gap", title: "Anion Gap + Delta-Delta", subtitle: "Albumin correction, delta-delta, and labs to consider", category: "Chemistry / Tox",
+      synonyms: ["anion gap", "agma", "delta delta", "delta gap", "delta ratio", "acidosis", "dka", "lactate", "ketones", "uremia", "rhabdo"], inputs, compute,
+      exportsForTest: { anionGap, deltaRatio, deltaDelta, AGT },
+      guide: { title: "How to read the delta-delta", items: [
+        "Why: a high anion gap tells you an unmeasured acid was added. The delta-delta asks whether that acid explains ALL of the drop in bicarbonate, or whether a second acid-base problem is hiding.",
+        "ΔAG = measured anion gap − normal anion gap: how much gap acid was added.",
+        "ΔHCO3 = 24 − measured bicarbonate: how much bicarbonate was used up.",
+        "In a pure gap acidosis, each mmol of added acid uses up about 1 mmol of bicarbonate, so ΔAG ≈ ΔHCO3 (delta ratio about 1–2).",
+        "Bicarbonate LOWER than the gap explains (delta ratio < 0.8, delta-delta negative): a second, normal-gap acidosis is also present (diarrhea, RTA, large-volume saline).",
+        "Bicarbonate HIGHER than the gap explains (delta ratio > 2, delta-delta strongly positive, corrected bicarbonate above normal): a metabolic alkalosis is also present (vomiting, diuretics, NG suction), or a chronic respiratory acidosis with compensation.",
+        "Corrected bicarbonate = measured bicarbonate + ΔAG: roughly what the bicarbonate would be if the gap acid were removed.",
+        "Lactic acidosis often runs a ratio near 1.6, and DKA nearer 1 (ketones are lost in the urine), so a modestly positive delta-delta can still be a single process. Confirm with a blood gas."
+      ] },
+      evidence: "Kraut & Madias, CJASN 2007; Figge, Crit Care Med 1998 (+2.5 per g/dL albumin); Rastegar, JASN 2007 (delta ratio). Delta-ratio bands and Consider-panel thresholds are teaching conventions.",
       caveats: ["Normal anion gap depends on the analyzer (many modern analyzers run about 3–11). Set the local value in the configuration.",
-        "Interpret with a blood gas: the delta ratio assumes a primary metabolic acidosis."],
+        "Interpret with a blood gas: the delta-delta assumes a primary metabolic acidosis and a normal bicarbonate of 24.",
+        "Consider-panel cutoffs (BUN ≥ 60, lactate ≥ 2 / ≥ 4, BHB ≥ 0.6 / ≥ 3, CK ≥ 1000 / ≥ 5000) are teaching thresholds, not validated decision rules."],
       references: [
         U.ref("Kraut JA, Madias NE. Serum anion gap: its uses and limitations in clinical medicine. Clin J Am Soc Nephrol. 2007;2(1):162-174.", "Serum anion gap: its uses and limitations in clinical medicine"),
         U.ref("Figge J, Jabor A, Kazda A, Fencl V. Anion gap and hypoalbuminemia. Crit Care Med. 1998;26(11):1807-1810.", "Anion gap and hypoalbuminemia Figge"),
-        U.ref("Rastegar A. Use of the ΔAG/ΔHCO3- ratio in the diagnosis of mixed acid-base disorders. J Am Soc Nephrol. 2007;18(9):2429-2431.", "Use of the DeltaAG/DeltaHCO3- ratio in the diagnosis of mixed acid-base disorders")
+        U.ref("Rastegar A. Use of the ΔAG/ΔHCO3- ratio in the diagnosis of mixed acid-base disorders. J Am Soc Nephrol. 2007;18(9):2429-2431.", "Use of the DeltaAG/DeltaHCO3- ratio in the diagnosis of mixed acid-base disorders"),
+        U.ref("Wrenn K. The delta (delta) gap: an approach to mixed acid-base disorders. Ann Emerg Med. 1990;19(11):1310-1313.", "The delta gap: an approach to mixed acid-base disorders Wrenn")
       ] });
   }
 
@@ -1750,6 +1818,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
         lab("2951-2", "Sodium", 138, "mmol/L", 1), lab("2075-0", "Chloride", 98, "mmol/L", 1), lab("2028-9", "CO2, total", 12, "mmol/L", 1),
         lab("2345-7", "Glucose", 90, "mg/dL", 1), lab("3094-0", "BUN", 14, "mg/dL", 1), lab("2692-2", "Osmolality, serum", 320, "mOsm/kg", 1),
         lab("5643-2", "Ethanol", "<10", "mg/dL", 1), lab("1751-7", "Albumin", 2.8, "g/dL", 1), lab("17861-6", "Calcium", 7.6, "mg/dL", 1),
+        lab("2524-7", "Lactate", 3.1, "mmol/L", 1), lab("53060-9", "Beta-hydroxybutyrate", 0.4, "mmol/L", 1), lab("2157-6", "CK", 640, "U/L", 1), lab("2160-0", "Creatinine", 1.1, "mg/dL", 1),
         vit("8867-4", "Pulse", 112, "/min", 0.2), vit("9279-1", "Resp rate", 28, "/min", 0.2), bp(118, 70, 0.2)],
       conditions: [], meds: [] },
 
@@ -2017,6 +2086,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       h("form", { class: "inputs", onsubmit: e => e.preventDefault() },
         groups.filter(g => g.items.some(inp => shown(inp, vals))).map(g => h("fieldset", {}, g.name ? h("legend", {}, g.name) : null,
           g.items.filter(inp => shown(inp, vals)).map(inp => inputRow(m, inp, vals[inp.key]))))),
+      m.guide ? h("details", { class: "notes guide", open: true }, h("summary", {}, m.guide.title), h("ul", {}, m.guide.items.map(c => h("li", {}, c)))) : null,
       h("details", { class: "notes", open: true }, h("summary", {}, "Use with care"), h("ul", {}, (m.caveats || []).map(c => h("li", {}, c)))),
       h("details", { class: "notes" }, h("summary", {}, "References"), h("ol", {}, (m.references || []).map(r =>
         h("li", {}, r.cite, " ", r.url ? h("a", { href: r.url, target: "_blank", rel: "noopener noreferrer" }, "[link]") : null))))
@@ -2073,6 +2143,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     const lines = [m.title + ": " + r.scoreLabel + (r.category ? " — " + r.category : "")];
     if (r.interpretation) lines.push(r.interpretation);
     if (r.details && r.details.length) lines.push(r.details.join("; "));
+    for (const sec of (r.sections || [])) lines.push(sec.title + ": " + sec.items.join("; "));
     const ins = m.inputs.filter(i => vals[i.key].value != null && shown(i, vals)).map(i => {
       const x = vals[i.key];
       const label = i.label.replace(/\s*\(\+?[\d.]+\)\s*$/, "");
@@ -2097,6 +2168,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       r.category ? h("div", { class: "cat" }, r.category) : null,
       r.interpretation ? h("p", {}, r.interpretation) : null,
       r.details && r.details.length ? h("ul", { class: "det" }, r.details.map(d => h("li", {}, d))) : null,
+      (r.sections || []).map(sec => h("div", { class: "sec" }, h("h4", {}, sec.title), h("ul", { class: "det" }, sec.items.map(d => h("li", {}, d))))),
       !r.complete && r.missing && r.missing.length ? h("p", { class: "missing" }, "Needed: " + r.missing.join(", ")) : null,
       copyBtn);
   }
