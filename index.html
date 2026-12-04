@@ -89,6 +89,9 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     ].join(" "),
 
     // --- How far back the app looks ---
+    // Test-copy switch. Only the de-branded public sandbox build sets this to true (build-public.js).
+    // It lets ?sandbox=1 widen the look-back and show old synthetic results, because sandbox patients have no recent data.
+    allowSandboxParams: true,
     labFetchHours: 72,      // labs fetched from Epic (one query)
     vitalFetchHours: 24,    // vitals fetched from Epic (one query)
     // A value older than its own window is still shown, but flagged "older than Xh" and not auto-used.
@@ -1836,14 +1839,15 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   }
 
   async function start() {
-    if (params.get("iss") && params.get("launch")) { setStatus("Connecting to Epic…"); return authorize(); }
+    if (C.allowSandboxParams && params.get("sandbox") === "1") sessionStorage.setItem("ercalc-sandbox", "1");
+    if (params.get("iss") && params.get("launch")) { setStatus("Connecting to the EHR…"); return authorize(); }
     if (params.get("code") || params.get("state") || params.get("error")) {
       state.mode = "live";
       try {
         const client = await FHIR.oauth2.ready();
         await loadLive(client);
       } catch (e) {
-        setStatus("Could not connect to Epic: " + (e && e.message ? e.message : e) + ". Close and relaunch from the chart.", true);
+        setStatus("Could not connect to the EHR: " + (e && e.message ? e.message : e) + ". Close and relaunch from the chart.", true);
       }
       return;
     }
@@ -1867,6 +1871,13 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
 
   async function loadLive(client) {
     setStatus("Loading chart data…");
+    // Sandbox test copies only: synthetic patients have years-old data, so widen the look-back and accept old values.
+    const sandbox = C.allowSandboxParams && (sessionStorage.getItem("ercalc-sandbox") === "1");
+    if (sandbox) {
+      C.labFetchHours = C.vitalFetchHours = 24 * 365 * 15;
+      for (const d of [...Object.values(C.LABS), ...Object.values(C.VITALS), ...Object.values(C.QUAL)]) d.windowHours = 24 * 365 * 15;
+      state.sandbox = true;
+    }
     const pid = client.patient.id;
     const since = hrs => new Date(Date.now() - hrs * 3600 * 1000).toISOString().slice(0, 19) + "Z";
     const q = encodeURIComponent;
@@ -1955,7 +1966,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
 
     const header = h("header", {},
       h("div", { class: "brand" }, h("strong", {}, "ED Calculators"), h("span", { class: "sub" }, " · read-only · prototype")),
-      state.mode === "demo" ? h("span", { class: "badge demo" }, "DEMO — synthetic patients") : h("span", { class: "badge live" }, "LIVE — Epic"),
+      state.mode === "demo" ? h("span", { class: "badge demo" }, "DEMO — synthetic patients") : h("span", { class: "badge live" }, state.sandbox ? "LIVE — sandbox (old test data allowed)" : "LIVE — EHR"),
       h("div", { class: "pt" }, state.patientLabel),
       state.mode === "demo" ? h("select", { id: "demoSelect", "aria-label": "Demo patient", onchange: e => loadDemo(Number(e.target.value)) },
         DEMO.map((d, i) => h("option", { value: i, selected: i === state.demoIndex }, d.label))) : null
@@ -2094,7 +2105,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "API"), h("th", {}, "Request"), h("th", {}, "Result"))),
         h("tbody", {}, state.requests.map(r => h("tr", {}, h("td", {}, r.label), h("td", { class: "mono" }, r.url),
           h("td", {}, r.ok ? r.n + " resource" + (r.n === 1 ? "" : "s") + (r.ms != null ? " · " + r.ms + " ms" : "") : "Failed: " + r.err))))),
-      h("p", {}, "The app only reads. It does not write to Epic, store data, or send data anywhere except the Epic FHIR server that launched it."));
+      h("p", {}, "The app only reads. It does not write to the chart, store data, or send data anywhere except the FHIR server that launched it."));
   }
 
   window.addEventListener("DOMContentLoaded", start);
