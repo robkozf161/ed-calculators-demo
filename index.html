@@ -2130,7 +2130,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       h("form", { class: "inputs", onsubmit: e => e.preventDefault() },
         groups.filter(g => g.items.some(inp => shown(inp, vals))).map(g => h("fieldset", {}, g.name ? h("legend", {}, g.name) : null,
           g.items.filter(inp => shown(inp, vals)).map(inp => inputRow(m, inp, vals[inp.key]))))),
-      m.guide ? h("details", { class: "notes guide", open: true }, h("summary", {}, m.guide.title), h("ul", {}, m.guide.items.map(c => h("li", {}, c)))) : null,
+      ...(m.guide ? [h("details", { class: "notes guide", open: true }, h("summary", {}, m.guide.title), h("ul", {}, m.guide.items.map(c => h("li", {}, c))))] : []),
       h("details", { class: "notes", open: true }, h("summary", {}, "Use with care"), h("ul", {}, (m.caveats || []).map(c => h("li", {}, c)))),
       h("details", { class: "notes" }, h("summary", {}, "References"), h("ol", {}, (m.references || []).map(r =>
         h("li", {}, r.cite, " ", r.url ? h("a", { href: r.url, target: "_blank", rel: "noopener noreferrer" }, "[link]") : null))))
