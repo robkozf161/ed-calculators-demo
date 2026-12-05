@@ -449,6 +449,24 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
    * Build the patient "context" every module reads from.
    * data = { patient, observations, conditions, meds }
    */
+  function biologicalSex(p) {
+    if (!p) return { sex: null, source: null };
+    const ext = p.extension || [];
+    const birth = ext.find(e => /us-core-birthsex$/.test(e.url || ""));
+    const bc = birth && (birth.valueCode || "").toUpperCase();
+    if (bc === "F" || bc === "M") return { sex: bc === "F" ? "female" : "male", source: "Chart: birth sex " + (bc === "F" ? "female" : "male") };
+    const scu = ext.find(e => /sex-for-clinical-use|sexForClinicalUse/i.test(e.url || ""));
+    if (scu) {
+      const codings = (scu.valueCodeableConcept && scu.valueCodeableConcept.coding) || [];
+      const txt = [scu.valueCode, scu.valueCodeableConcept && scu.valueCodeableConcept.text].concat(codings.map(c => c.code + " " + (c.display || ""))).join(" ").toLowerCase();
+      const v = /female|\bf\b|248152002/.test(txt) ? "female" : /male|\bm\b|248153007/.test(txt) ? "male" : null;
+      if (v) return { sex: v, source: "Chart: sex for clinical use " + v };
+    }
+    if (p.gender === "female" || p.gender === "male")
+      return { sex: p.gender, source: "Chart: legal sex " + p.gender + " (birth sex not sent; confirm biological sex)" };
+    return { sex: null, source: "Biological sex not in chart; clinician must answer" };
+  }
+
   function buildContext(data, now) {
     now = now || Date.now();
     const entries = flatten(data.observations);
@@ -466,8 +484,12 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     ctx.age = p && p.birthDate ? ageYears(p.birthDate, ageAt) : null;
     ctx.ageSource = ctx.age != null ? "Chart: DOB " + p.birthDate + " → " + ctx.age + " y" : null;
     ctx.ageDays = p && p.birthDate ? Math.floor((now - Date.parse(p.birthDate + "T00:00:00")) / (24 * HOUR)) : null;
-    ctx.sex = p && p.gender ? p.gender : null; // FHIR administrative gender
-    ctx.sexSource = ctx.sex ? "Chart: legal sex " + ctx.sex : null;
+    // Biological sex, in order of preference:
+    //  1. US Core birth sex extension (valueCode F / M)
+    //  2. Epic "Sex for Clinical Use" extension, if Epic sends it
+    //  3. FHIR administrative (legal) gender, flagged so the clinician confirms it
+    const bio = biologicalSex(p);
+    ctx.sex = bio.sex; ctx.sexSource = bio.source;
     return ctx;
   }
 
@@ -536,7 +558,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     return { value: null };
   }
 
-  const api = { latestQual, ageYears, flatten, latest, findCondition, findMed, buildContext, autoValue, round, fmtAgo, normUnit, convert, parseValue };
+  const api = { biologicalSex, latestQual, ageYears, flatten, latest, findCondition, findMed, buildContext, autoValue, round, fmtAgo, normUnit, convert, parseValue };
   root.ERCALC_ENGINE = api;
   if (typeof module !== "undefined") module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
@@ -2007,7 +2029,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     const n = (p.name || [])[0] || {};
     const name = [(n.given || []).join(" "), n.family].filter(Boolean).join(" ") || n.text || "Patient";
     const age = p.birthDate ? E.ageYears(p.birthDate, Date.now()) : "?";
-    return name + " · " + age + " y · " + (p.gender || "sex unknown") + (p.birthDate ? " · DOB " + p.birthDate : "");
+    return name + " · " + age + " y · " + (E.biologicalSex ? (E.biologicalSex(p).sex || "sex unknown") : (p.gender || "sex unknown")) + (p.birthDate ? " · DOB " + p.birthDate : "");
   }
 
   function setStatus(msg, isErr) {
