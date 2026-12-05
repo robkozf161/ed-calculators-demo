@@ -29,7 +29,7 @@ main { padding: 12px 18px 30px; max-width: 900px; }
 h1 { font-size: 20px; margin: 4px 0 0; } .subtitle { margin: 2px 0 10px; color: var(--muted); }
 .result { border-radius:10px; padding:10px 14px; margin-bottom:12px; border:1px solid var(--line); position: sticky; top: 52px; z-index: 3; }
 .result .big { font-size: 22px; font-weight: 800; } .result .cat { font-weight:700; } .result p { margin: 4px 0; }
-.result .det { margin: 4px 0; padding-left: 18px; font-size: 13px; } .result .sec h4 { margin: 10px 0 2px; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; } .result .missing { font-style: italic; }
+.result .det { margin: 4px 0; padding-left: 18px; font-size: 13px; } .row .warn { color:#9a3412; background:#fff7ed; border:1px solid #fdba74; border-radius:6px; padding:3px 8px; margin-top:4px; font-size:13px; } .result .sec h4 { margin: 10px 0 2px; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; } .result .missing { font-style: italic; }
 .lvl-low { background:var(--lowbg); border-color:#a9d8bb; } .lvl-low .big, .lvl-low .cat { color:var(--low); }
 .lvl-mod { background:var(--modbg); border-color:#efd29a; } .lvl-mod .big, .lvl-mod .cat { color:var(--mod); }
 .lvl-high { background:var(--highbg); border-color:#f1b7b0; } .lvl-high .big, .lvl-high .cat { color:var(--high); }
@@ -167,6 +167,20 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     },
 
     // Fallback normal limits used only when Epic does not send a reference range with the result.
+    // Physiologically plausible bounds (in the app's units). Values outside trigger a "check the value and units"
+    // warning only — they are never blocked, because real extremes do occur. Epic App Developer Guideline 1.13a.
+    PLAUSIBLE: {
+      SODIUM: [100, 190, "mmol/L"], CHLORIDE: [60, 150, "mmol/L"], BICARB: [2, 60, "mmol/L"], GLUCOSE: [10, 2500, "mg/dL"],
+      BUN: [1, 300, "mg/dL"], CREAT: [0.1, 30, "mg/dL"], CALCIUM: [3, 20, "mg/dL"], ICALCIUM: [0.3, 3, "mmol/L"],
+      ALBUMIN: [0.5, 7, "g/dL"], OSMOLALITY: [200, 500, "mOsm/kg"], ETHANOL: [0, 1000, "mg/dL"], POTASSIUM: [1, 10, "mmol/L"],
+      HGB: [1.5, 25, "g/dL"], HCT: [5, 75, "%"], WBC: [0.05, 500, "10^3/µL"], PLT: [1, 2500, "10^3/µL"], INR: [0.5, 20, ""],
+      PH: [6.5, 7.9, ""], PAO2: [20, 700, "mmHg"], LACTATE: [0.1, 40, "mmol/L"], BHB: [0, 20, "mmol/L"], CK: [5, 500000, "U/L"],
+      SALICYLATE: [0, 200, "mg/dL"], DDIMER: [0, 100000, "ng/mL"],
+      HR: [20, 300, "/min"], RR: [3, 80, "/min"], SPO2: [40, 100, "%"], SBP: [40, 300, "mmHg"], DBP: [15, 200, "mmHg"],
+      TEMP: [25, 45, "°C"], BMI: [8, 120, "kg/m2"],
+      age: [0, 120, "years"]
+    },
+
     FALLBACK: {
       anionGapUpper: 12,      // mmol/L. Analyzer-dependent; The local lab should set this.
       calciumLow: 8.5, calciumHigh: 10.5, // mg/dL
@@ -2166,7 +2180,20 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       h("label", { class: "lbl", id: id + "-l", for: inp.type === "number" ? id : null }, inp.label, inp.required ? null : h("span", { class: "opt" }, " optional")),
       control,
       x.edited ? h("div", { class: "src edited" }, "Edited by clinician" + (x.auto != null ? " · chart value " + fmt(x.auto) : "") + " ", reset) : sourceLine(x),
+      plausibilityWarning(inp, x.value),
       inp.hint ? h("div", { class: "hint" }, inp.hint) : null);
+  }
+
+  // Epic App Developer Guideline 1.13a: tell the user when a value looks unrealistic (wrong units, typo). Never blocks.
+  function plausibilityWarning(inp, v) {
+    if (inp.type !== "number" || v == null || !C.PLAUSIBLE) return null;
+    const k = inp.auto && (inp.auto.kind === "lab" || inp.auto.kind === "vital") ? inp.auto.key : inp.key;
+    const r = C.PLAUSIBLE[k];
+    if (!r) return null;
+    const norm = u => String(u || "").toLowerCase().replace(/\s/g, "");
+    if (r[2] && inp.unit && norm(inp.unit) !== norm(r[2])) return null; // only check when the input uses the same units
+    if (v >= r[0] && v <= r[1]) return null;
+    return h("div", { class: "warn", role: "alert" }, "⚠ " + v + (inp.unit ? " " + inp.unit : "") + " is outside the usual range (" + r[0] + "–" + r[1] + "). Check the value and units.");
   }
 
   function noteText(m, r, vals) {
