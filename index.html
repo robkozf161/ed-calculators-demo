@@ -162,6 +162,12 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
                     convert: { "u/l": 1, "iu/l": 1, "[iu]/l": 1 }, windowHours: 24 },
       SALICYLATE: { label: "Salicylate", loinc: ["4024-6", "3693-9"], text: /salicyl|aspirin level|\basa\b/i, unit: "mg/dL",
                     convert: { "mg/dl": 1, "mg/l": 0.1, "ug/ml": 0.1, "µg/ml": 0.1, "mcg/ml": 0.1, "mmol/l": 13.81 }, windowHours: 24, belowDetectionAsZero: true },
+      // ECG machine measurements. the local Epic files these as discrete components of the "ECG 12 lead" result
+      // (ECG QRS DURATION, ECG QTCB INTERVAL, ECG QRS AXIS…; confirmed from a de-identified result display 12/6/2026).
+      // Whether they are returned by Observation.Search (Labs) must be confirmed with the analysts; matching by name is the backup.
+      ECG_QRS:     { label: "ECG QRS duration", loinc: ["8633-2"], text: /qrs\s*dur/i, unit: "ms", convert: { "ms": 1, "msec": 1 }, windowHours: 12 },
+      ECG_QTC:     { label: "ECG QTc (Bazett)", loinc: ["8636-3", "8634-8"], text: /\bqtc/i, unit: "ms", convert: { "ms": 1, "msec": 1 }, windowHours: 12 },
+      ECG_AXIS:    { label: "ECG QRS axis", loinc: ["8632-4"], text: /qrs\s*axis/i, unit: "deg", convert: { "deg": 1, "degrees": 1, "°": 1, "": 1 }, windowHours: 12 },
       TROPONIN:    { label: "Troponin", loinc: ["10839-9", "42757-5", "49563-0", "89579-7", "6598-7", "67151-1", "48425-3", "48426-1"], text: /troponin|\btn[it]\b|hs-?tn/i,
                      unit: null /* compared to its own upper reference limit, so units are kept as sent */, convert: null, windowHours: 24 }
     },
@@ -744,9 +750,14 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
         if (r.refHigh == null) return { value: null, source: r.source + " · no reference limit sent — answer manually" };
         return { value: r.value > r.refHigh, source: r.source + " (upper limit " + r.refHigh + ")" };
       } } },
-    { key: "axis", label: "Abnormal QRS axis (< −30° or > 100°) (+1)", type: "bool", required: true, group: "Investigations" },
-    { key: "qrs", label: "QRS duration > 130 ms (+1)", type: "bool", required: true, group: "Investigations" },
-    { key: "qtc", label: "Corrected QT > 480 ms (+2)", type: "bool", required: true, group: "Investigations" },
+    { key: "axis", label: "Abnormal QRS axis (< −30° or > 100°) (+1)", type: "bool", required: true, group: "Investigations",
+      hint: "From the ECG machine read when available. Machine measurements can be preliminary: confirm on the tracing.",
+      auto: { kind: "labCompare", key: "ECG_AXIS", test: x => x < -30 || x > 100 } },
+    { key: "qrs", label: "QRS duration > 130 ms (+1)", type: "bool", required: true, group: "Investigations",
+      auto: { kind: "labCompare", key: "ECG_QRS", test: x => x > 130 } },
+    { key: "qtc", label: "Corrected QT > 480 ms (+2)", type: "bool", required: true, group: "Investigations",
+      hint: "local reports QTc by Bazett (QTcB).",
+      auto: { kind: "labCompare", key: "ECG_QTC", test: x => x > 480 } },
     { key: "edDx", label: "Diagnosis in the ED", type: "choice", required: true, group: "Diagnosis in ED", options: [
       { value: "vasovagal", label: "Vasovagal syncope (−2)" }, { value: "cardiac", label: "Cardiac syncope (+2)" }, { value: "neither", label: "Neither (0)" }] },
     // FAINT (age >= 60)
@@ -1929,7 +1940,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
 
     { label: "Syncope — 72 F (CSRS + FAINT)", patient: { resourceType: "Patient", id: "demo-7", gender: "female", birthDate: dob(72), name: [{ given: ["Demo"], family: "Syncope" }] },
       observations: [
-        lab("89579-7", "Troponin, High Sensitive", 12, "pg/mL", 1.5), lab("33762-6", "NT-proBNP", 410, "pg/mL", 1.5, null, 125),
+        lab("8633-2", "ECG QRS DURATION", 80, "ms", 0.5), lab("8636-3", "ECG QTCB INTERVAL", 433, "ms", 0.5), lab("8632-4", "ECG QRS AXIS", 84, "deg", 0.5), lab("89579-7", "Troponin, High Sensitive", 12, "pg/mL", 1.5), lab("33762-6", "NT-proBNP", 410, "pg/mL", 1.5, null, 125),
         lab("2951-2", "Sodium", 139, "mmol/L", 1.5), lab("718-7", "Hemoglobin", 12.8, "g/dL", 1.5),
         vit("8867-4", "Pulse", 74, "/min", 3), vit("8867-4", "Pulse", 70, "/min", 0.5), bp(150, 84, 3), bp(102, 64, 1), bp(124, 72, 0.3), vit("59408-5", "SpO2", 97, "%", 0.3)],
       conditions: [cond("I25.10", "Atherosclerotic heart disease of native coronary artery"), cond("I10", "Essential hypertension")], meds: [med("aspirin 81 mg tablet")] },
