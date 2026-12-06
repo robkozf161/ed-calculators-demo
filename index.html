@@ -182,11 +182,31 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     },
 
     FALLBACK: {
-      anionGapUpper: 12,      // mmol/L. Analyzer-dependent; The local lab should set this.
-      calciumLow: 8.5, calciumHigh: 10.5, // mg/dL
+      anionGapUpper: 16,      // mmol/L. The local lab reference range 7–16 (photographed 12/5/2026).
+      anionGapLow: 7,
+      anionGapMid: 12,        // midpoint of the local 7–16 range (11.5, rounded); used as the "normal" gap for ΔAG.
+      calciumLow: 8.7, calciumHigh: 10.2, // mg/dL, local reference range
       osmolalGapUpper: 10,    // mOsm/kg
       dDimerConventionalFEU: 500, // ng/mL FEU
-      dDimerConventionalDDU: 250  // ng/mL DDU — assay-specific (some assays use 230). The local lab must confirm.
+      dDimerConventionalDDU: 230  // ng/mL DDU — the local VTE cut-off (the reference range ≤ 300 is NOT the VTE cut-off)
+    },
+
+    // --- The local laboratory limits (from local result displays, 12/5/2026; no patient data) ---
+    SITE: {
+      dDimerUnit: "DDU",                 // local reports D-dimer in ng/mL DDU
+      dDimerVteCutoff: 230,              // ng/mL DDU; "VTE cut-off is 230 ng/mL DDU"
+      dDimerRefHigh: 300,                // ng/mL DDU reference range — not for VTE decisions
+      troponinAssay: "hs-TnI",           // "Troponin, High Sensitive", pg/mL, sex-specific limits (hs-TnT not used at local)
+      troponinULN: { male: 54, female: 34, units: ["pg/ml", "ng/l"] },  // 99th-percentile upper reference limits
+      lactateULN: 2.2,                   // mmol/L (range 0.5–2.20)
+      bunULN: 25,                        // mg/dL (range 5–25)
+      creatinineULN: 1.0,                // mg/dL (range 0.5–1.0)
+      ntproBnpBands: [                   // pg/mL, The local lab interpretive comment
+        [125, "< 125: normal, no biochemical evidence of CHF"],
+        [450, "125–450: CHF not excluded; follow up if suspected, especially age < 75"],
+        [1000, "450–1,000: borderline, CHF increasingly likely; borderline range rises with age, especially > 75"],
+        [10000, "> 1,000: biochemical evidence of CHF"],
+        [Infinity, "> 10,000: severe CHF likely"]]
     },
 
     // --- Qualitative results (urinalysis): text values such as "Negative", "Trace", "1+" ---
@@ -504,6 +524,12 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     //  3. FHIR administrative (legal) gender, flagged so the clinician confirms it
     const bio = biologicalSex(p);
     ctx.sex = bio.sex; ctx.sexSource = bio.source;
+    // local hs-troponin I: sex-specific 99th-percentile limits, applied by biological sex when the result is in pg/mL (= ng/L).
+    const T = ctx.labs.TROPONIN, S = C.SITE && C.SITE.troponinULN;
+    if (T && T.value != null && S && ctx.sex && S.units.includes(String(T.rawUnit || "").toLowerCase().replace(/\s/g, ""))) {
+      const uln = S[ctx.sex];
+      if (uln != null) { T.refHigh = uln; T.refSource = "local hs-troponin 99th percentile, " + ctx.sex + " " + uln + " pg/mL (male 54 / female 34)"; }
+    }
     return ctx;
   }
 
@@ -530,7 +556,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     if (a.kind === "labRefHigh") {
       const r = ctx.labs[a.key];
       if (!r || r.refHigh == null) return { value: null };
-      return { value: r.refHigh, source: "Reference range sent with result: upper limit " + r.refHigh + (r.rawUnit ? " " + r.rawUnit : "") };
+      return { value: r.refHigh, source: r.refSource || ("Reference range sent with result: upper limit " + r.refHigh + (r.rawUnit ? " " + r.rawUnit : "")) };
     }
     if (a.kind === "condition" || a.kind === "med") {
       const r = (a.kind === "condition" ? ctx.conditions : ctx.meds)[a.key];
@@ -726,8 +752,10 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       auto: { kind: "condition", key: "ARRHYTHMIA", onlyIfFound: true } },
     { key: "fEcg", label: "Initial abnormal ECG: non-sinus rhythm, BBB/Mobitz II/3rd-degree block, Q waves, ST changes, long QT (+1)", type: "bool", group: "FAINT (age ≥ 60)", showIf: v => v.age >= 60 },
     { key: "fBnp", label: "NT-proBNP (> " + FAINT_NTPROBNP + " = +2)", type: "number", unit: "pg/mL", dp: 0, group: "FAINT (age ≥ 60)", showIf: v => v.age >= 60,
+      hint: "local NT-proBNP bands: < 125 normal · 125–450 CHF not excluded · 450–1,000 borderline · > 1,000 CHF · > 10,000 severe CHF.",
       auto: { kind: "lab", key: "NTPROBNP" } },
     { key: "fTnt", label: "hs-Troponin T (> " + FAINT_HSTNT + " = +1; hs-TnI cannot be used)", type: "number", unit: "ng/L", dp: 0, group: "FAINT (age ≥ 60)", showIf: v => v.age >= 60,
+      hint: "local uses high-sensitivity troponin I (99th percentile male 54 / female 34 pg/mL), not troponin T. FAINT was derived with hs-TnT, so leave this blank unless an hs-TnT result exists; FAINT then reports as incomplete.",
       auto: { kind: "lab", key: "TROPONIN_T" } }
   ];
 
@@ -1050,14 +1078,18 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
         const r = ctx.labs.DDIMER; if (!r) return { value: null };
         if (C.LABS.DDIMER.feuLoinc.includes(r.loinc) || /feu/i.test(r.rawUnit || "")) return { value: "FEU", source: "From result code/unit: FEU" };
         if (C.LABS.DDIMER.dduLoinc.includes(r.loinc) || /ddu/i.test(r.rawUnit || "")) return { value: "DDU", source: "From result code/unit: DDU" };
+        if (C.SITE && C.SITE.dDimerUnit) return { value: C.SITE.dDimerUnit, source: "The local lab reports D-dimer in ng/mL " + C.SITE.dDimerUnit + " (confirm on the result)" };
         return { value: null, source: "Unit type not identifiable from the result — select it" };
       } },
       options: [{ value: "FEU", label: "FEU (fibrinogen-equivalent units)" }, { value: "DDU", label: "DDU (D-dimer units)" }] },
     { key: "ddimer", label: "D-dimer result (optional, to compare)", type: "number", unit: "ng/mL (= µg/L)", dp: 0,
       auto: { kind: "lab", key: "DDIMER" }, hint: "µg/mL and mg/L results are converted to ng/mL automatically (× 1000)." },
-    { key: "conventional", label: "Lab's conventional (unadjusted) cutoff", type: "number", unit: "ng/mL", dp: 0,
+    { key: "conventional", label: "Lab's VTE cut-off (unadjusted)", type: "number", unit: "ng/mL", dp: 0,
       auto: { kind: "custom", fn: ctx => {
         const r = ctx.labs.DDIMER;
+        // local: the VTE cut-off (230 ng/mL DDU) differs from the reference range (≤ 300); never use the reference range here.
+        if (C.SITE && C.SITE.dDimerVteCutoff) return { value: C.SITE.dDimerVteCutoff,
+          source: "The local lab VTE cut-off " + C.SITE.dDimerVteCutoff + " ng/mL " + C.SITE.dDimerUnit + " (the reference range ≤ " + C.SITE.dDimerRefHigh + " is not used for VTE)" };
         if (r && r.refHigh != null && r.value != null && r.raw) {
           const factor = r.value / r.raw; // same conversion as the result
           return { value: Math.round(r.refHigh * factor), source: "Reference range sent with result: " + r.refHigh + " " + (r.rawUnit || "") };
@@ -1447,7 +1479,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   function deltaRatio(ag, normalAg, hco3) { return (ag - normalAg) / (24 - hco3); }
   function deltaDelta(ag, normalAg, hco3) { return (ag - normalAg) - (24 - hco3); }
   // Teaching thresholds for the "consider" panel (listed in the evidence log for verification).
-  const AGT = { bunHigh: 60, bunMild: 30, lactHigh: 4, lactMild: 2, bhbHigh: 3, bhbMild: 0.6, ckRhabdo: 1000, ckMarked: 5000, asaToxic: 30, asaSevere: 90 };
+  const AGT = { bunHigh: 60, bunMild: (C.SITE && C.SITE.bunULN) || 25, lactHigh: 4, lactMild: (C.SITE && C.SITE.lactateULN) || 2, bhbHigh: 3, bhbMild: 0.6, ckRhabdo: 1000, ckMarked: 5000, asaToxic: 30, asaSevere: 90 };
   {
     const G1 = "Electrolytes", G2 = "Related labs (optional; feed the Consider panel)";
     const inputs = [
@@ -1455,7 +1487,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       { key: "cl", group: G1, label: "Chloride", type: "number", unit: "mmol/L", dp: 0, auto: { kind: "lab", key: "CHLORIDE" }, required: true },
       { key: "hco3", group: G1, label: "Bicarbonate (total CO2)", type: "number", unit: "mmol/L", dp: 0, auto: { kind: "lab", key: "BICARB" }, required: true },
       { key: "alb", group: G1, label: "Albumin (for correction)", type: "number", unit: "g/dL", dp: 1, auto: { kind: "lab", key: "ALBUMIN" } },
-      { key: "normalAg", group: G1, label: "Upper limit of normal anion gap for the local analyzer", type: "number", unit: "mmol/L", default: C.FALLBACK.anionGapUpper, required: true },
+      { key: "normalAg", group: G1, label: "Upper limit of normal anion gap (local range " + C.FALLBACK.anionGapLow + "–" + C.FALLBACK.anionGapUpper + ")", type: "number", unit: "mmol/L", default: C.FALLBACK.anionGapUpper, required: true },
+      { key: "normalMid", group: G1, label: "Normal anion gap used for the delta-delta (midpoint of local range)", type: "number", unit: "mmol/L", default: C.FALLBACK.anionGapMid },
       { key: "bun", group: G2, label: "BUN", type: "number", unit: "mg/dL", dp: 0, auto: { kind: "lab", key: "BUN" } },
       { key: "creat", group: G2, label: "Creatinine", type: "number", unit: "mg/dL", dp: 2, auto: { kind: "lab", key: "CREAT" } },
       { key: "lact", group: G2, label: "Lactate (lactic acid)", type: "number", unit: "mmol/L", dp: 1, auto: { kind: "lab", key: "LACTATE" } },
@@ -1471,11 +1504,11 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       const crTxt = cr != null ? " (creatinine " + cr + ")" : "; check creatinine";
       if (bun == null) out.push("BUN: not available. Renal failure (uremia) is a common cause of a high anion gap.");
       else if (bun >= AGT.bunHigh) out.push("BUN " + bun + " mg/dL: SIGNIFICANTLY ELEVATED" + crTxt + ". Uremia may be contributing to the anion gap. Uremic acidosis usually appears once GFR is below about 20 mL/min.");
-      else if (bun >= AGT.bunMild) out.push("BUN " + bun + " mg/dL: elevated" + crTxt + ", but usually not enough on its own to explain a high gap.");
+      else if (bun > AGT.bunMild) out.push("BUN " + bun + " mg/dL: elevated (local normal 5–" + AGT.bunMild + ")" + crTxt + ", but usually not enough on its own to explain a high gap.");
       else out.push("BUN " + bun + " mg/dL: not elevated. Uremia is unlikely to be the cause.");
       if (lact == null) out.push("Lactate: not resulted. Consider ordering (sepsis, shock, seizure, metformin, toxins).");
       else if (lact >= AGT.lactHigh) out.push("Lactate " + lact + " mmol/L: MARKEDLY ELEVATED. Lactic acidosis is likely a major contributor.");
-      else if (lact >= AGT.lactMild) out.push("Lactate " + lact + " mmol/L: elevated. May contribute part of the gap.");
+      else if (lact > AGT.lactMild) out.push("Lactate " + lact + " mmol/L: elevated (local normal ≤ " + AGT.lactMild + "). May contribute part of the gap.");
       else out.push("Lactate " + lact + " mmol/L: normal.");
       if (bhb == null) out.push("Beta-hydroxybutyrate: not resulted. Consider ordering (diabetic, alcoholic or starvation ketoacidosis).");
       else if (bhb >= AGT.bhbHigh) out.push("BHB " + bhb + " mmol/L: KETOACIDOSIS RANGE. DKA if glucose is high; alcoholic or starvation ketoacidosis if glucose is normal or low.");
@@ -1504,7 +1537,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       const hasAlb = U.has(v.alb);
       const agc = hasAlb ? U.r1(ag + 2.5 * (4 - Number(v.alb))) : null;
       const used = hasAlb ? agc : ag;
-      const nAg = Number(v.normalAg), hco3 = Number(v.hco3);
+      const nAg = Number(v.normalAg), mid = U.has(v.normalMid) ? Number(v.normalMid) : C.FALLBACK.anionGapMid, hco3 = Number(v.hco3);
       const details = ["Anion gap = " + v.na + " − (" + v.cl + " + " + v.hco3 + ") = " + ag];
       if (hasAlb) details.push("Albumin-corrected AG = " + ag + " + 2.5 × (4 − " + v.alb + ") = " + agc);
       const dd = [];
@@ -1513,17 +1546,17 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       if (elevated) {
         level = "high"; cat = "Elevated anion gap" + (hasAlb ? " (albumin-corrected)" : "");
         interp = "Anion gap metabolic acidosis pattern. See the Consider panel below for the likely sources.";
-        const dAG = U.r1(used - nAg), dHCO3 = U.r1(24 - hco3), ddv = U.r1(deltaDelta(used, nAg, hco3)), corr = U.r1(hco3 + dAG);
-        dd.push("ΔAG (acid added) = " + used + " − " + nAg + " = " + dAG);
+        const dAG = U.r1(used - mid), dHCO3 = U.r1(24 - hco3), ddv = U.r1(deltaDelta(used, mid, hco3)), corr = U.r1(hco3 + dAG);
+        dd.push("ΔAG (acid added) = " + used + " − " + mid + " (normal gap) = " + dAG);
         dd.push("ΔHCO3 (bicarbonate used up) = 24 − " + hco3 + " = " + dHCO3);
         dd.push("Delta-delta = ΔAG − ΔHCO3 = " + (ddv > 0 ? "+" : "") + ddv + "; corrected bicarbonate (HCO3 + ΔAG) = " + corr);
         if (hco3 < 24) {
-          const dr = Math.round(deltaRatio(used, nAg, hco3) * 100) / 100;
+          const dr = Math.round(deltaRatio(used, mid, hco3) * 100) / 100;
           const dri = dr < 0.4 ? "< 0.4: a normal-gap (hyperchloremic) acidosis is the main process; the gap acid explains little of the low bicarbonate"
             : dr < 0.8 ? "0.4–0.8: MIXED. A high-gap acidosis plus a normal-gap (hyperchloremic) acidosis; bicarbonate is lower than the gap explains"
             : dr <= 2 ? "0.8–2: PURE high anion gap acidosis. The drop in bicarbonate matches the added acid (DKA often near 1; lactic acidosis often about 1.6)"
             : "> 2: MIXED. A high-gap acidosis plus a metabolic alkalosis (vomiting, diuretics, NG suction) or a pre-existing compensated respiratory acidosis; bicarbonate is higher than expected";
-          dd.push("Delta ratio = (" + used + " − " + nAg + ") / (24 − " + hco3 + ") = " + dr + " → " + dri);
+          dd.push("Delta ratio = (" + used + " − " + mid + ") / (24 − " + hco3 + ") = " + dr + " → " + dri);
         } else {
           dd.push("Bicarbonate is 24 or higher despite a high gap: a concurrent metabolic alkalosis (or compensated respiratory acidosis) is likely.");
         }
@@ -1551,9 +1584,9 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
         "Lactic acidosis often runs a ratio near 1.6, and DKA nearer 1 (ketones are lost in the urine), so a modestly positive delta-delta can still be a single process. Confirm with a blood gas."
       ] },
       evidence: "Kraut & Madias, CJASN 2007; Figge, Crit Care Med 1998 (+2.5 per g/dL albumin); Rastegar, JASN 2007 (delta ratio). Delta-ratio bands and Consider-panel thresholds are teaching conventions.",
-      caveats: ["Normal anion gap depends on the analyzer (many modern analyzers run about 3–11). Set the local value in the configuration.",
+      caveats: ["the local anion gap reference range is 7–16 mmol/L: above 16 is flagged as elevated, and the midpoint (≈ 12) is the normal gap used for the delta-delta.",
         "Interpret with a blood gas: the delta-delta assumes a primary metabolic acidosis and a normal bicarbonate of 24.",
-        "Consider-panel cutoffs (BUN ≥ 60, lactate ≥ 2 / ≥ 4, BHB ≥ 0.6 / ≥ 3, CK ≥ 1000 / ≥ 5000, salicylate > 30 / ≥ 90) are teaching thresholds, not validated decision rules."],
+        "Consider-panel cutoffs (BUN > 25 (local upper limit) / ≥ 60, lactate > 2.2 (local upper limit) / ≥ 4, BHB ≥ 0.6 / ≥ 3, CK ≥ 1000 / ≥ 5000, salicylate > 30 / ≥ 90) are teaching thresholds, not validated decision rules."],
       references: [
         U.ref("Kraut JA, Madias NE. Serum anion gap: its uses and limitations in clinical medicine. Clin J Am Soc Nephrol. 2007;2(1):162-174.", "Serum anion gap: its uses and limitations in clinical medicine"),
         U.ref("Figge J, Jabor A, Kazda A, Fencl V. Anion gap and hypoalbuminemia. Crit Care Med. 1998;26(11):1807-1810.", "Anion gap and hypoalbuminemia Figge"),
@@ -1841,7 +1874,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   const DEMO = [
     { label: "Chest pain — 58 M (HEART)", patient: { resourceType: "Patient", id: "demo-1", gender: "male", birthDate: dob(58), name: [{ given: ["Demo"], family: "Chestpain" }] },
       observations: [
-        lab("10839-9", "Troponin I", 0.02, "ng/mL", 1.5, null, 0.04),
+        lab("89579-7", "Troponin, High Sensitive", 5, "pg/mL", 1.5),
         lab("2951-2", "Sodium", 139, "mmol/L", 1.5, 135, 145), lab("2075-0", "Chloride", 103, "mmol/L", 1.5), lab("2028-9", "CO2, total", 25, "mmol/L", 1.5),
         lab("2345-7", "Glucose", 162, "mg/dL", 1.5), lab("3094-0", "BUN", 18, "mg/dL", 1.5),
         vit("8867-4", "Pulse", 88, "/min", 0.5), vit("59408-5", "SpO2", 97, "%", 0.5), vit("9279-1", "Resp rate", 16, "/min", 0.5), bp(152, 88, 0.5),
@@ -1851,7 +1884,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
 
     { label: "Dyspnea — 67 F (PERC, Wells, D-dimer)", patient: { resourceType: "Patient", id: "demo-2", gender: "female", birthDate: dob(67), name: [{ given: ["Demo"], family: "Dyspnea" }] },
       observations: [
-        lab("48065-7", "D-dimer, quantitative (FEU)", 620, "ng/mL FEU", 1, null, 500),
+        lab("48066-5", "D-dimer, quantitative (DDU)", 310, "ng/mL DDU", 1, null, 300),
         lab("2951-2", "Sodium", 137, "mmol/L", 1), lab("3094-0", "BUN", 15, "mg/dL", 1),
         vit("8867-4", "Pulse", 104, "/min", 0.3), vit("59408-5", "SpO2", 93, "%", 0.3), vit("9279-1", "Resp rate", 22, "/min", 0.3), bp(128, 76, 0.3)],
       conditions: [cond("E78.5", "Hyperlipidemia, unspecified"), cond("Z86.711", "Personal history of pulmonary embolism", "resolved", "medical-history")],
@@ -1892,14 +1925,14 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
 
     { label: "Syncope — 72 F (CSRS + FAINT)", patient: { resourceType: "Patient", id: "demo-7", gender: "female", birthDate: dob(72), name: [{ given: ["Demo"], family: "Syncope" }] },
       observations: [
-        lab("67151-1", "Troponin T, high sensitivity", 9, "ng/L", 1.5, null, 14), lab("33762-6", "NT-proBNP", 410, "pg/mL", 1.5, null, 125),
+        lab("89579-7", "Troponin, High Sensitive", 12, "pg/mL", 1.5), lab("33762-6", "NT-proBNP", 410, "pg/mL", 1.5, null, 125),
         lab("2951-2", "Sodium", 139, "mmol/L", 1.5), lab("718-7", "Hemoglobin", 12.8, "g/dL", 1.5),
         vit("8867-4", "Pulse", 74, "/min", 3), vit("8867-4", "Pulse", 70, "/min", 0.5), bp(150, 84, 3), bp(102, 64, 1), bp(124, 72, 0.3), vit("59408-5", "SpO2", 97, "%", 0.3)],
       conditions: [cond("I25.10", "Atherosclerotic heart disease of native coronary artery"), cond("I10", "Essential hypertension")], meds: [med("aspirin 81 mg tablet")] },
 
     { label: "Heart failure — 78 M (EHMRG)", patient: { resourceType: "Patient", id: "demo-8", gender: "male", birthDate: dob(78), name: [{ given: ["Demo"], family: "Failure" }] },
       observations: [
-        lab("2160-0", "Creatinine", 1.8, "mg/dL", 1), lab("2823-3", "Potassium", 4.8, "mmol/L", 1), lab("10839-9", "Troponin I", 0.09, "ng/mL", 1, null, 0.04),
+        lab("2160-0", "Creatinine", 1.8, "mg/dL", 1), lab("2823-3", "Potassium", 4.8, "mmol/L", 1), lab("89579-7", "Troponin, High Sensitive", 88, "pg/mL", 1),
         lab("33762-6", "NT-proBNP", 6200, "pg/mL", 1), lab("2951-2", "Sodium", 133, "mmol/L", 1), lab("3094-0", "BUN", 42, "mg/dL", 1),
         vit("8867-4", "Pulse", 96, "/min", 0.4), vit("59408-5", "SpO2", 90, "%", 0.4), vit("9279-1", "Resp rate", 26, "/min", 0.4), bp(118, 70, 0.4)],
       conditions: [cond("I50.22", "Chronic systolic heart failure"), cond("I48.91", "Atrial fibrillation"), cond("N18.4", "Chronic kidney disease, stage 4")],
