@@ -182,10 +182,10 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     },
 
     FALLBACK: {
-      anionGapUpper: 16,      // mmol/L. The local lab reference range 7–16 (photographed 12/5/2026).
-      anionGapLow: 7,
-      anionGapMid: 12,        // midpoint of the local 7–16 range (11.5, rounded); used as the "normal" gap for ΔAG.
-      calciumLow: 8.7, calciumHigh: 10.2, // mg/dL, local reference range
+      anionGapUpper: 13,      // mmol/L. local main hospital (ED) reference range 5–13 (photographed 12/6/2026).
+      anionGapLow: 5,
+      anionGapMid: 9,         // midpoint of the local 5–13 range; used as the "normal" gap for ΔAG.
+      calciumLow: 8.7, calciumHigh: 10.4, // mg/dL, local main hospital reference range
       osmolalGapUpper: 10,    // mOsm/kg
       dDimerConventionalFEU: 500, // ng/mL FEU
       dDimerConventionalDDU: 230  // ng/mL DDU — the local VTE cut-off (the reference range ≤ 300 is NOT the VTE cut-off)
@@ -199,8 +199,10 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       troponinAssay: "hs-TnI",           // "Troponin, High Sensitive", pg/mL, sex-specific limits (hs-TnT not used at local)
       troponinULN: { male: 54, female: 34, units: ["pg/ml", "ng/l"] },  // 99th-percentile upper reference limits
       lactateULN: 2.2,                   // mmol/L (range 0.5–2.20)
-      bunULN: 25,                        // mg/dL (range 5–25)
-      creatinineULN: 1.0,                // mg/dL (range 0.5–1.0)
+      bunULN: 23,                        // mg/dL, main hospital range 9–23
+      creatinineULN: 1.1,                // mg/dL, main hospital range 0.5–1.1
+      albuminRange: [3.4, 5.0],          // g/dL, main hospital
+      troponinIConventionalULN: 0.045,   // ng/mL, older (non-hs) troponin I "< 0.045"; used only for ng/mL results with no range sent
       ntproBnpBands: [                   // pg/mL, The local lab interpretive comment
         [125, "< 125: normal, no biochemical evidence of CHF"],
         [450, "125–450: CHF not excluded; follow up if suspected, especially age < 75"],
@@ -529,6 +531,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     if (T && T.value != null && S && ctx.sex && S.units.includes(String(T.rawUnit || "").toLowerCase().replace(/\s/g, ""))) {
       const uln = S[ctx.sex];
       if (uln != null) { T.refHigh = uln; T.refSource = "local hs-troponin 99th percentile, " + ctx.sex + " " + uln + " pg/mL (male 54 / female 34)"; }
+    } else if (T && T.value != null && T.refHigh == null && C.SITE && C.SITE.troponinIConventionalULN && /^ng\/ml$/i.test(String(T.rawUnit || "").replace(/\s/g, ""))) {
+      T.refHigh = C.SITE.troponinIConventionalULN; T.refSource = "local troponin I (conventional) upper limit < " + C.SITE.troponinIConventionalULN + " ng/mL";
     }
     return ctx;
   }
@@ -1504,7 +1508,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       const crTxt = cr != null ? " (creatinine " + cr + ")" : "; check creatinine";
       if (bun == null) out.push("BUN: not available. Renal failure (uremia) is a common cause of a high anion gap.");
       else if (bun >= AGT.bunHigh) out.push("BUN " + bun + " mg/dL: SIGNIFICANTLY ELEVATED" + crTxt + ". Uremia may be contributing to the anion gap. Uremic acidosis usually appears once GFR is below about 20 mL/min.");
-      else if (bun > AGT.bunMild) out.push("BUN " + bun + " mg/dL: elevated (local normal 5–" + AGT.bunMild + ")" + crTxt + ", but usually not enough on its own to explain a high gap.");
+      else if (bun > AGT.bunMild) out.push("BUN " + bun + " mg/dL: elevated (local normal 9–" + AGT.bunMild + ")" + crTxt + ", but usually not enough on its own to explain a high gap.");
       else out.push("BUN " + bun + " mg/dL: not elevated. Uremia is unlikely to be the cause.");
       if (lact == null) out.push("Lactate: not resulted. Consider ordering (sepsis, shock, seizure, metformin, toxins).");
       else if (lact >= AGT.lactHigh) out.push("Lactate " + lact + " mmol/L: MARKEDLY ELEVATED. Lactic acidosis is likely a major contributor.");
@@ -1584,9 +1588,9 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
         "Lactic acidosis often runs a ratio near 1.6, and DKA nearer 1 (ketones are lost in the urine), so a modestly positive delta-delta can still be a single process. Confirm with a blood gas."
       ] },
       evidence: "Kraut & Madias, CJASN 2007; Figge, Crit Care Med 1998 (+2.5 per g/dL albumin); Rastegar, JASN 2007 (delta ratio). Delta-ratio bands and Consider-panel thresholds are teaching conventions.",
-      caveats: ["the local anion gap reference range is 7–16 mmol/L: above 16 is flagged as elevated, and the midpoint (≈ 12) is the normal gap used for the delta-delta.",
+      caveats: ["the local main hospital anion gap reference range is 5–13 mmol/L: above 13 is flagged as elevated, and the midpoint (9) is the normal gap used for the delta-delta.",
         "Interpret with a blood gas: the delta-delta assumes a primary metabolic acidosis and a normal bicarbonate of 24.",
-        "Consider-panel cutoffs (BUN > 25 (local upper limit) / ≥ 60, lactate > 2.2 (local upper limit) / ≥ 4, BHB ≥ 0.6 / ≥ 3, CK ≥ 1000 / ≥ 5000, salicylate > 30 / ≥ 90) are teaching thresholds, not validated decision rules."],
+        "Consider-panel cutoffs (BUN > 23 (local upper limit) / ≥ 60, lactate > 2.2 (local upper limit) / ≥ 4, BHB ≥ 0.6 / ≥ 3, CK ≥ 1000 / ≥ 5000, salicylate > 30 / ≥ 90) are teaching thresholds, not validated decision rules."],
       references: [
         U.ref("Kraut JA, Madias NE. Serum anion gap: its uses and limitations in clinical medicine. Clin J Am Soc Nephrol. 2007;2(1):162-174.", "Serum anion gap: its uses and limitations in clinical medicine"),
         U.ref("Figge J, Jabor A, Kazda A, Fencl V. Anion gap and hypoalbuminemia. Crit Care Med. 1998;26(11):1807-1810.", "Anion gap and hypoalbuminemia Figge"),
