@@ -586,6 +586,10 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
    * Resolve one module input's pre-filled value from the context.
    * Returns { value, source, stale, problem }
    */
+  // A result with no reference range sent and a unit the app has no local limit for (local hs-troponin I is pg/mL, male 54 / female 34).
+  function noLimitMsg(r) {
+    return r.source + " — no upper limit for this unit (\"" + (r.rawUnit || "no unit") + "\") and no reference range sent with the result, so the app can't tell whether it is above the 99th percentile. Compare with the lab's limit and answer.";
+  }
   function autoValue(input, ctx) {
     const a = input.auto;
     if (!a) return { value: null };
@@ -605,6 +609,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     }
     if (a.kind === "labRefHigh") {
       const r = ctx.labs[a.key];
+      if (r && r.value != null && r.refHigh == null) return { value: null, source: noLimitMsg(r) };
       if (!r || r.refHigh == null) return { value: null };
       return { value: r.refHigh, source: r.refSource || ("Reference range sent with result: upper limit " + r.refHigh + (r.rawUnit ? " " + r.rawUnit : "")) };
     }
@@ -648,7 +653,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     return { value: null };
   }
 
-  const api = { chartSummary, biologicalSex, latestQual, ageYears, flatten, latest, findCondition, findMed, buildContext, autoValue, round, fmtAgo, normUnit, convert, parseValue };
+  const api = { noLimitMsg, chartSummary, biologicalSex, latestQual, ageYears, flatten, latest, findCondition, findMed, buildContext, autoValue, round, fmtAgo, normUnit, convert, parseValue };
   root.ERCALC_ENGINE = api;
   if (typeof module !== "undefined") module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
@@ -867,7 +872,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
         const r = ctx.labs.TROPONIN;
         if (!r || r.value == null) return { value: null, source: "Troponin not found — the study counted 'not done' as normal; enter No only if truly not indicated" };
         if (r.stale) return { value: null, source: r.source, problem: "Older than 24 h" };
-        if (r.refHigh == null) return { value: null, source: r.source + " · no reference limit sent — answer manually" };
+        if (r.refHigh == null) return { value: null, source: (root.ERCALC_ENGINE || require("../engine.js")).noLimitMsg(r) };
         return { value: r.value > r.refHigh, source: r.source + " (upper limit " + r.refHigh + ")" };
       } } },
     { key: "axis", label: "Abnormal QRS axis (< −30° or > 100°) (+1)", type: "bool", required: true, group: "Investigations",
@@ -1004,7 +1009,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     { key: "trop", label: "Troponin above upper reference limit (+60)", type: "bool", required: true,
       auto: { kind: "custom", fn: ctx => {
         const r = ctx.labs.TROPONIN;
-        if (!r || r.value == null || r.refHigh == null) return { value: null };
+        if (!r || r.value == null) return { value: null };
+        if (r.refHigh == null) return { value: null, source: (root.ERCALC_ENGINE || require("../engine.js")).noLimitMsg(r) };
         if (r.stale) return { value: null, source: r.source, problem: "Older than 24 h" };
         return { value: r.value > r.refHigh, source: r.source + " (upper limit " + r.refHigh + ")" };
       } } },
