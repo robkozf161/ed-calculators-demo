@@ -694,20 +694,82 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     ["fhx", "Family history of premature CAD", "FHX_CAD"]
   ];
 
+  // ---------- Step 1: 2022 ACC Expert Consensus Decision Pathway (hs-troponin) ----------
+  const S1 = "STEP 1 — hs-troponin pathway (2022 ACC): if low risk, HEART is not needed";
+  const S2 = "STEP 2 — HEART score (if Step 1 is not low risk, troponin is intermediate, or you want the score)";
+  function tropSeries(ctx) {
+    const r = ctx.labs.TROPONIN;
+    if (!r || !r.all || !r.all.length) return { value: null, source: "No troponin in the chart's look-back window — choose once results are back." };
+    const pts = r.all.slice(0, 4).map(x => (x.c || "") + x.v + (x.u ? " " + x.u : "") + (x.t ? " (" + new Date(x.t).toLocaleString([], { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }) + ")" : ""));
+    let delta = "";
+    if (r.all.length >= 2 && r.all[0].t && r.all[1].t) {
+      const mins = Math.round((Date.parse(r.all[0].t) - Date.parse(r.all[1].t)) / 60000);
+      delta = " · change " + U.r1(r.all[0].v - r.all[1].v) + " over " + (mins >= 90 ? U.r1(mins / 60) + " h" : mins + " min");
+    }
+    return { value: null, source: "Chart troponin, newest first: " + pts.join(", ") + delta + ". Apply the lab's 0/1-h or 0/2-h cut-offs for this assay." };
+  }
+  const STEP1 = [
+    { key: "cpAlt", label: "Other emergencies considered and not suspected (PE, aortic dissection, pericarditis/tamponade, heart failure, other serious causes)", type: "bool", group: S1 },
+    { key: "cpEcg", label: "ECG nonischemic (no new ST elevation or depression, no new ischemic T-wave inversion)", type: "bool", group: S1 },
+    { key: "cpTrop", label: "hs-troponin result by the pathway", type: "choice", group: S1, auto: { kind: "custom", fn: tropSeries }, options: [
+      { value: "low", label: "Low: rule-out by the lab's 0/1-h or 0/2-h hs-troponin algorithm" },
+      { value: "single", label: "Single hs-troponin below the limit of detection, drawn ≥ 3 h after symptom onset" },
+      { value: "inter", label: "Intermediate: between rule-out and rule-in" },
+      { value: "high", label: "High: rule-in value or significant rise" },
+      { value: "pending", label: "Not finished: waiting for the next sample" }] }
+  ];
+
+  const REFS_ACC = [
+    "Kontos MC, de Lemos JA, Deitelzweig SB, et al. 2022 ACC Expert Consensus Decision Pathway on the Evaluation and Disposition of Acute Chest Pain in the Emergency Department. J Am Coll Cardiol. 2022;80(20):1925-1960.",
+    "Gulati M, Levy PD, Mukherjee D, et al. 2021 AHA/ACC/ASE/CHEST/SAEM/SCCT/SCMR Guideline for the Evaluation and Diagnosis of Chest Pain. J Am Coll Cardiol. 2021;78(22):e187-e285."
+  ];
+  const LINKS_ACC = [
+    "https://pubmed.ncbi.nlm.nih.gov/?term=" + encodeURIComponent("2022 ACC Expert Consensus Decision Pathway on the Evaluation and Disposition of Acute Chest Pain in the Emergency Department"),
+    "https://pubmed.ncbi.nlm.nih.gov/?term=" + encodeURIComponent("2021 AHA/ACC/ASE/CHEST/SAEM/SCCT/SCMR Guideline for the Evaluation and Diagnosis of Chest Pain")
+  ];
+
+  function pathway(v) {
+    const trop = v.cpTrop, ecg = v.cpEcg, alt = v.cpAlt;
+    if (trop == null && ecg == null && alt == null) return null;
+    const tropText = { low: "hs-troponin rule-out by 0/1-h or 0/2-h algorithm", single: "single hs-troponin below the limit of detection, drawn ≥ 3 h after symptom onset",
+      inter: "hs-troponin in the intermediate zone", high: "hs-troponin rule-in value or significant rise", pending: "hs-troponin testing not finished" }[trop] || "hs-troponin not yet classified";
+    if (ecg === false || trop === "high")
+      return { status: "notlow", level: "high", headline: "NOT low risk by the hs-troponin pathway",
+        text: (ecg === false ? "Ischemic ECG" : "Rule-in troponin") + ": manage as possible ACS; not an early-discharge candidate." };
+    if (trop === "pending") return { status: "pending", level: "info", headline: "Pathway not finished", text: "Waiting for the next hs-troponin sample." };
+    if ((trop === "low" || trop === "single") && ecg === true && alt === true)
+      return { status: "low", level: "low", headline: "LOW RISK by the 2022 ACC hs-troponin pathway",
+        text: "Expected 30-day death or MI < 1%. Early discharge without further inpatient testing or urgent stress testing/imaging is reasonable, with outpatient follow-up. A HEART score is not needed routinely.",
+        tropText };
+    if (trop === "inter")
+      return { status: "inter", level: "mod", headline: "Intermediate hs-troponin zone",
+        text: "Discharge without further testing is reasonable if the HEART score is ≤ 3 (Step 2) and rapid follow-up is available; otherwise consider noninvasive testing or observation.", tropText };
+    const need = [trop == null ? "troponin result" : null, ecg == null ? "ECG" : null, alt !== true ? "other emergencies considered" : null].filter(Boolean);
+    return { status: "incomplete", level: "info", headline: "Pathway incomplete", text: "Still needed: " + need.join(", ") + "." };
+  }
+  function pathwayNote(pw) {
+    return ["Chest pain — 2022 ACC hs-troponin pathway: " + pw.headline + ".",
+      "Findings: " + pw.tropText + "; ECG nonischemic; PE, aortic dissection and other serious causes considered and not suspected.",
+      pw.text,
+      "References: " + REFS_ACC.map((r, i) => (i + 1) + ". " + r + " " + LINKS_ACC[i]).join("  "),
+      "Calculated with ED Calculators (prototype, decision support only); reviewed by the treating clinician."].join("\n");
+  }
+
   const inputs = [
-    { key: "history", label: "History", type: "choice", required: true, options: [
+    ...STEP1,
+    { key: "history", label: "History", type: "choice", required: true, group: S2, options: [
       { value: 0, label: "Slightly suspicious (0)" }, { value: 1, label: "Moderately suspicious (1)" }, { value: 2, label: "Highly suspicious (2)" }] },
-    { key: "ekg", label: "EKG", type: "choice", required: true, options: [
+    { key: "ekg", label: "EKG", type: "choice", required: true, group: S2, options: [
       { value: 0, label: "Normal (0)" },
       { value: 1, label: "Non-specific repolarization: LBBB, LVH, paced, digoxin effect, early repol (1)" },
       { value: 2, label: "Significant ST deviation, not explained by LBBB/LVH/digoxin (2)" }] },
-    { key: "age", label: "Age", type: "number", unit: "years", auto: { kind: "age" }, required: true },
-    ...RF.map(([key, label, cond]) => ({ key, label, type: "bool", group: "Risk factors",
+    { key: "age", label: "Age", type: "number", unit: "years", auto: { kind: "age" }, required: true, group: S2 },
+    ...RF.map(([key, label, cond]) => ({ key, label, type: "bool", group: "STEP 2 — HEART: risk factors",
       auto: cond ? { kind: "condition", key: cond } : { kind: "bmiObesity" } })),
-    { key: "athero", label: "Known atherosclerotic disease (prior MI, PCI/CABG, stroke/TIA, PAD) — scores risk factors as 2", type: "bool", group: "Risk factors",
+    { key: "athero", label: "Known atherosclerotic disease (prior MI, PCI/CABG, stroke/TIA, PAD) — scores risk factors as 2", type: "bool", group: "STEP 2 — HEART: risk factors",
       auto: { kind: "condition", key: "ATHERO" } },
-    { key: "trop", label: "Troponin (initial)", type: "number", unit: "as reported", auto: { kind: "lab", key: "TROPONIN" }, required: true, group: "Troponin" },
-    { key: "uln", label: "Troponin upper reference limit (99th percentile)", type: "number", unit: "same units", auto: { kind: "labRefHigh", key: "TROPONIN" }, required: true, group: "Troponin" }
+    { key: "trop", label: "Troponin (initial)", type: "number", unit: "as reported", auto: { kind: "lab", key: "TROPONIN" }, required: true, group: "STEP 2 — HEART: troponin" },
+    { key: "uln", label: "Troponin upper reference limit (99th percentile)", type: "number", unit: "same units", auto: { kind: "labRefHigh", key: "TROPONIN" }, required: true, group: "STEP 2 — HEART: troponin" }
   ];
 
   const CAT = [
@@ -735,22 +797,39 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       "Risk factors: " + (v.athero ? "known atherosclerotic disease" : rfCount + " present") + " → " + p.risk,
       "Troponin " + (U.has(v.trop) ? v.trop : "—") + (U.has(v.uln) ? " (ULN " + v.uln + ", " + U.r1(v.trop / v.uln) + "× ULN)" : "") + " → " + (p.troponin ?? "—")
     ];
-    return { complete, missing, score, scoreLabel: complete ? score + " / 10" : "Incomplete",
-      level: cat ? cat.level : "info", category: cat ? cat.label : null, interpretation: cat ? cat.text : null, details, points: p, rfCount };
+    const pw = pathway(v);
+    const sections = [];
+    if (pw) {
+      const sec = { title: "Step 1 — hs-troponin pathway: " + pw.headline, items: [pw.text] };
+      if (pw.status === "low") { sec.items.push("Copy just this part with the button below; Step 2 is optional."); sec.copy = pathwayNote(pw); sec.copyLabel = "Copy Step 1 with references"; }
+      if (pw.status === "inter" && complete) sec.items.push("HEART " + score + (score <= 3 ? ": ≤ 3, so discharge with rapid follow-up is reasonable." : ": > 3, so consider noninvasive testing or observation."));
+      sections.push(sec);
+    }
+    if (!complete && pw && pw.status === "low")
+      return { complete: true, missing: [], score: null, scoreLabel: "Low risk — hs-troponin pathway", level: "low", category: "2022 ACC pathway: early discharge reasonable",
+        interpretation: "HEART not needed. Complete Step 2 only if you want the score as well.", details: [], sections: sections.map(x => Object.assign({}, x, { copy: null })),
+        copyText: pw && pathwayNote(pw), points: p, rfCount };
+    return { complete, missing, score, scoreLabel: complete ? "HEART " + score + " / 10" : (pw ? "HEART incomplete" : "Incomplete"),
+      level: cat ? cat.level : "info", category: cat ? cat.label : null, interpretation: cat ? cat.text : null, details, points: p, rfCount, sections };
   }
 
   const M = U.register({
-    id: "heart", title: "HEART Score", subtitle: "Major adverse cardiac events in ED chest pain", category: "Cardiac",
-    synonyms: ["chest pain", "acs", "mace", "troponin"], inputs, compute,
-    evidence: "Six, Neth Heart J 2008; Backus, Int J Cardiol 2013 (6-wk MACE 1.7% / 16.6% / 50.1%).",
-    exportsForTest: { troponinPoints, agePoints, riskPoints },
+    id: "heart", title: "Chest Pain Risk Tool (hs-troponin pathway + HEART)", subtitle: "Early discharge in ED chest pain: 2022 ACC pathway first, HEART if needed", category: "Cardiac",
+    synonyms: ["chest pain", "acs", "mace", "troponin", "heart score", "heart", "hs-troponin", "acc pathway", "cp risk"], inputs, compute,
+    evidence: "Kontos, JACC 2022 (ACC Expert Consensus Decision Pathway); Gulati, JACC 2021 (AHA/ACC chest pain guideline); Six, Neth Heart J 2008; Backus, Int J Cardiol 2013 (HEART 6-wk MACE 1.7% / 16.6% / 50.1%).",
+    exportsForTest: { troponinPoints, agePoints, riskPoints, pathway },
     caveats: [
+      "Step 1 follows the 2022 ACC Expert Consensus Decision Pathway: with high-sensitivity troponin, a rule-out result plus a nonischemic ECG is enough for early discharge; adding a risk score is optional (it adds a little safety at the cost of fewer discharges).",
+      "The 0/1-h and 0/2-h cut-offs are specific to each troponin assay. Use the values the local lab and cardiology have approved for the local hs-troponin I; the app shows the chart values but does not apply cut-offs until local confirms them.",
+      "The pathway applies only after other emergencies (PE, aortic dissection, heart failure, etc.) are reasonably excluded, and not to patients with STEMI or hemodynamic instability.",
       "Not for STEMI, new ischemic EKG changes needing immediate treatment, hemodynamic instability, or an obvious non-cardiac cause.",
       "Troponin points use the patient's own sex-specific 99th-percentile limit (local hs-troponin I: male 54, female 34 pg/mL): ≤ 1× = 0, > 1 to < 3× = 1, ≥ 3× = 2 (JACC expert panel 2019; Fourth Universal Definition of MI). HEART was derived with conventional assays.",
       "Do not let the troponin points replace serial high-sensitivity testing: any hs-troponin above the limit excludes early discharge, and most hs pathways pair HEAR ≤ 3 with 0/2-h troponins.",
       "Risk factors not on the problem list (family history especially) must be checked by the clinician."
     ],
     references: [
+      U.ref("Kontos MC, de Lemos JA, Deitelzweig SB, et al. 2022 ACC Expert Consensus Decision Pathway on the Evaluation and Disposition of Acute Chest Pain in the Emergency Department. J Am Coll Cardiol. 2022;80(20):1925-1960.", "2022 ACC Expert Consensus Decision Pathway on the Evaluation and Disposition of Acute Chest Pain in the Emergency Department"),
+      U.ref("Gulati M, Levy PD, Mukherjee D, et al. 2021 AHA/ACC/ASE/CHEST/SAEM/SCCT/SCMR Guideline for the Evaluation and Diagnosis of Chest Pain. J Am Coll Cardiol. 2021;78(22):e187-e285.", "2021 AHA/ACC/ASE/CHEST/SAEM/SCCT/SCMR Guideline for the Evaluation and Diagnosis of Chest Pain"),
       U.ref("Six AJ, Backus BE, Kelder JC. Chest pain in the emergency room: value of the HEART score. Neth Heart J. 2008;16(6):191-196.", "Chest pain in the emergency room: value of the HEART score"),
       U.ref("Backus BE, Six AJ, Kelder JC, et al. A prospective validation of the HEART score for chest pain patients at the emergency department. Int J Cardiol. 2013;168(3):2153-2158.", "A prospective validation of the HEART score for chest pain patients at the emergency department"),
       U.ref("Mahler SA, Riley RF, Hiestand BC, et al. The HEART Pathway randomized trial. Circ Cardiovasc Qual Outcomes. 2015;8(2):195-203.", "The HEART Pathway randomized trial identifying emergency department patients with acute chest pain for early discharge")
@@ -1936,8 +2015,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   const ABOUT = {
     "heart": {
       decision: "Can this chest-pain patient go home without more cardiac testing?",
-      what: "Scores History, ECG, Age, Risk factors and Troponin (0–2 each) to estimate the 6-week risk of major adverse cardiac events (heart attack, coronary revascularization or death). 0–3 = low risk, early discharge candidate; 4–6 = moderate, observe and test further; 7–10 = high, early invasive strategy.",
-      evidence: "Derived in the Netherlands (Six 2008) and validated prospectively in 2,388 patients at 10 hospitals (Backus 2013): event rates 1.7% (low), 16.6% (moderate), 50.1% (high). The HEART Pathway randomized trial (Mahler 2015) added serial troponins and safely increased early discharge. With high-sensitivity troponin, a low HEART score plus negative serial troponins misses very few events. Strength: high — widely validated and guideline-endorsed."
+      what: "Step 1 is the 2022 ACC hs-troponin pathway: if the lab's 0/1-h or 0/2-h algorithm rules out MI (or a single hs-troponin is below the limit of detection ≥ 3 h after symptom onset), the ECG is nonischemic, and other emergencies are not suspected, the patient is low risk (30-day death or MI < 1%) and can go home without further testing. No risk score is needed, and you can copy Step 1 with its references. Step 2 is the HEART score (History, ECG, Age, Risk factors, Troponin; 0–3 low, 4–6 moderate, 7–10 high). Use it when the troponin is in the intermediate zone (HEART ≤ 3 plus rapid follow-up supports discharge), when Step 1 isn't met, or when you want the score anyway.",
+      evidence: "The 2022 ACC Expert Consensus Decision Pathway and the 2021 AHA/ACC chest pain guideline make hs-troponin algorithms plus a nonischemic ECG the main early-discharge tool. In more than 9,600 patients across 15 studies, a single hs-troponin below the limit of detection had a 99.8% negative predictive value for MI or death at 30 days. HEART, EDACS and TIMI predate hs-troponin, and adding them to an hs-troponin rule-out adds little. HEART itself: validated in 2,388 patients (Backus 2013; 6-week events 1.7% / 16.6% / 50.1%) and in the HEART Pathway trial (Mahler 2015). Strength: high for both; the hs-troponin cut-offs must match the local assay."
     },
     "syncope": {
       decision: "After the ED work-up, is this syncope patient safe to go home, or should the patient be monitored or admitted?",
@@ -2513,19 +2592,20 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     return lines.join("\n");
   }
 
+  async function copyText(text, btn, label) {
+    try { await navigator.clipboard.writeText(text); }
+    catch (_) { const ta = h("textarea", {}, text); document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+    btn.textContent = "Copied ✓"; setTimeout(() => { btn.textContent = label; }, 1500);
+  }
   function resultCard(m, r, vals) {
-    const copyBtn = h("button", { type: "button", class: "copy", disabled: !r.complete, onclick: async e => {
-      const text = noteText(m, r, vals);
-      try { await navigator.clipboard.writeText(text); }
-      catch (_) { const ta = h("textarea", {}, text); document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
-      e.target.textContent = "Copied ✓"; setTimeout(() => { e.target.textContent = "Copy for note"; }, 1500);
-    } }, "Copy for note");
+    const copyBtn = h("button", { type: "button", class: "copy", disabled: !r.complete, onclick: e => copyText(r.copyText || noteText(m, r, vals), e.target, "Copy for note") }, "Copy for note");
     return h("section", { class: "result lvl-" + (r.complete ? r.level : "info"), id: "score", "aria-live": "polite" },
       h("div", { class: "big" }, r.scoreLabel),
       r.category ? h("div", { class: "cat" }, r.category) : null,
       r.interpretation ? h("p", {}, r.interpretation) : null,
       r.details && r.details.length ? h("ul", { class: "det" }, r.details.map(d => h("li", {}, d))) : null,
-      (r.sections || []).map(sec => h("div", { class: "sec" }, h("h4", {}, sec.title), h("ul", { class: "det" }, sec.items.map(d => h("li", {}, d))))),
+      (r.sections || []).map(sec => h("div", { class: "sec" }, h("h4", {}, sec.title), h("ul", { class: "det" }, sec.items.map(d => h("li", {}, d))),
+        ...(sec.copy ? [h("button", { type: "button", class: "copy", onclick: e => copyText(sec.copy, e.target, sec.copyLabel) }, sec.copyLabel || "Copy this part")] : []))),
       !r.complete && r.missing && r.missing.length ? h("p", { class: "missing" }, "Needed: " + r.missing.join(", ")) : null,
       copyBtn);
   }
