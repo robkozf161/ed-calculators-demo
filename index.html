@@ -165,6 +165,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       // ECG machine measurements. the local Epic files these as discrete components of the "ECG 12 lead" result
       // (ECG QRS DURATION, ECG QTCB INTERVAL, ECG QRS AXIS…; confirmed from a de-identified result display 12/6/2026).
       // Whether they are returned by Observation.Search (Labs) must be confirmed with the analysts; matching by name is the backup.
+      EGFR:        { label: "eGFR", loinc: ["98979-8", "62238-1", "33914-3", "48642-3", "48643-1"], text: /\begfr\b|glomerular filtration/i, unit: "mL/min/1.73m2",
+                     convert: { "ml/min/1.73m2": 1, "ml/min/{1.73_m2}": 1, "ml/min/1.73sqm": 1, "ml/min/1.73m²": 1, "": 1 }, windowHours: 24 },
       ECG_QRS:     { label: "ECG QRS duration", loinc: ["8633-2"], text: /qrs\s*dur/i, unit: "ms", convert: { "ms": 1, "msec": 1 }, windowHours: 12 },
       ECG_QTC:     { label: "ECG QTc (Bazett)", loinc: ["8636-3", "8634-8"], text: /\bqtc/i, unit: "ms", convert: { "ms": 1, "msec": 1 }, windowHours: 12 },
       ECG_AXIS:    { label: "ECG QRS axis", loinc: ["8632-4"], text: /qrs\s*axis/i, unit: "deg", convert: { "deg": 1, "degrees": 1, "°": 1, "": 1 }, windowHours: 12 },
@@ -642,7 +644,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     if (!U.has(trop) || !U.has(uln) || uln <= 0) return null;
     const ratio = trop / uln;
     if (ratio <= 1) return 0;
-    if (ratio <= 3) return 1;
+    if (ratio < 3) return 1;   // ≥ 3× URL = 2 points (JACC expert panel 2019)
     return 2;
   }
   function agePoints(age) { if (!U.has(age)) return null; return age < 45 ? 0 : age < 65 ? 1 : 2; }
@@ -706,7 +708,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     exportsForTest: { troponinPoints, agePoints, riskPoints },
     caveats: [
       "Not for STEMI, new ischemic EKG changes needing immediate treatment, hemodynamic instability, or an obvious non-cardiac cause.",
-      "Troponin points use the first troponin vs. its 99th-percentile upper reference limit. How the local hs-troponin pathway fits the HEART troponin component is an ED/lab decision.",
+      "Troponin points use the patient's own sex-specific 99th-percentile limit (local hs-troponin I: male 54, female 34 pg/mL): ≤ 1× = 0, > 1 to < 3× = 1, ≥ 3× = 2 (JACC expert panel 2019; Fourth Universal Definition of MI). HEART was derived with conventional assays.",
+      "Do not let the troponin points replace serial high-sensitivity testing: any hs-troponin above the limit excludes early discharge, and most hs pathways pair HEAR ≤ 3 with 0/2-h troponins.",
       "Risk factors not on the problem list (family history especially) must be checked by the clinician."
     ],
     references: [
@@ -818,9 +821,10 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     evidence: "Thiruganasambandamoorthy, JAMA Intern Med 2020 (CSRS validation, n=3,819, AUC 0.91); Probst, Ann Emerg Med 2020 (FAINT); BASEL IX, Ann Intern Med 2022.",
     caveats: [
       "Age ≥ 16 within 24 h of syncope, after the ED work-up is complete. Not for LOC > 5 min, altered mental status, witnessed seizure, or head trauma causing LOC.",
-      "ECG intervals and axis are entered by the clinician (ask IT whether Epic stores them discretely).",
+      "ECG axis, QRS and QTc are pre-filled from the ECG machine read when Epic returns it; otherwise the clinician enters them.",
+      "The CSRS papers do not name a QT correction; the machine QTc (usually Bazett, as at local) is the likely source. Bazett over-corrects at fast heart rates: if the rate is high and QTc is just above 480, a Fridericia check helps interpret the 2 points.",
       "Performance is lower outside Canada (BASEL IX; US multicenter AUROC 0.72).",
-      "FAINT cutoffs (NT-proBNP > 125 pg/mL, hs-TnT > 14 ng/L) are the usual attribution and are pending confirmation against the Probst 2020 supplement. hs-TnI values cannot be substituted."
+      "FAINT cutoffs verified 12/2026: NT-proBNP > 125 pg/mL (+2) and hs-TnT > 14 ng/L (+1, the Roche Elecsys 99th percentile). hs-TnI values cannot be substituted. Score 0 = 0.9% vs ≥ 1 = 6.9% 30-day serious outcomes; sensitivity 97%, specificity 22%. FAINT is not yet externally validated."
     ],
     references: [
       U.ref("Thiruganasambandamoorthy V, Sivilotti MLA, Le Sage N, et al. Multicenter emergency department validation of the Canadian Syncope Risk Score. JAMA Intern Med. 2020;180(5):737-744.", "Multicenter Emergency Department Validation of the Canadian Syncope Risk Score"),
@@ -847,8 +851,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     return 2 * Number(v.age) + (v.ems ? 60 : 0) - sbp + hr - 2 * sat + 20 * Number(v.creat) + kPoints(Number(v.k))
       + (v.trop ? 60 : 0) + (v.cancer ? 45 : 0) + (v.metolazone ? 60 : 0) + 12;
   }
-  // Risk groups (Lee, Ann Intern Med 2012). Boundaries -15.9 and 89.4 confirmed in published summaries; -49.1, 17.9 and 56.5
-  // are from the derivation paper and are listed as "to verify" in the evidence log.
+  // Risk groups (Lee, Ann Intern Med 2012): derivation quintiles, top quintile split into deciles. All boundaries and the
+  // +12 constant verified via OpenEvidence 12/6/2026 (Lee 2012; Lee, Circulation 2019; Ünlü, BMC Emerg Med 2026).
   const GROUPS = [
     { max: -49.1, level: "low", label: "Group 1: very low risk (≤ −49.1)", d7: "0%" },
     { max: -15.9, level: "low", label: "Group 2: low risk (−49.0 to −15.9)", d7: "0%" },
@@ -893,7 +897,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     caveats: [
       "Not for dialysis-dependent patients.",
       "Uses triage vitals. The app pre-fills the most recent charted vitals; replace with triage values if they differ.",
-      "Risk-group boundaries −49.1, 17.9 and 56.5 are pending verification against Lee 2012 (see evidence log). −15.9 and 89.4 are confirmed.",
+      "Risk groups are the 2012 derivation quintiles (top quintile split at 89.4); boundaries and the +12 constant verified 12/2026. 7-day mortality in derivation: groups 1–2 0.3%, 5a 3.5%, 5b 8.2%.",
       "This is the 7-day model. The 30-day model (EHMRG30-ST) adds ST depression and is not included yet."
     ],
     references: [
@@ -1258,8 +1262,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   const CLASSES = [
     { cls: "II", max: 70, mort: "0.6%", level: "low", rec: "Outpatient treatment usually appropriate." },
     { cls: "III", max: 90, mort: "0.9%", level: "mod", rec: "Outpatient or brief observation, depending on clinical judgment and home situation." },
-    { cls: "IV", max: 130, mort: "9.3%", level: "high", rec: "Inpatient treatment." },
-    { cls: "V", max: 1e9, mort: "27.0%", level: "high", rec: "Inpatient treatment; assess for ICU." }
+    { cls: "IV", max: 130, mort: "9.5%", level: "high", rec: "Inpatient treatment." },
+    { cls: "V", max: 1e9, mort: "26.7%", level: "high", rec: "Inpatient treatment; assess for ICU." }
   ];
 
   function psiPoints(v) {
@@ -1300,7 +1304,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     id: "psi-cap", title: "Pneumonia (PSI + severe CAP)", subtitle: "Site of care for community-acquired pneumonia", category: "Infection",
     synonyms: ["pneumonia", "cap", "psi", "port", "curb", "curb-65", "pneumonia severity"], inputs, compute, exportsForTest: { psiPoints, classOne, severeCap },
     evidence: "Fine, NEJM 1997 (PSI/PORT); ATS/IDSA CAP guideline, Metlay, AJRCCM 2019 (PSI preferred over CURB-65; severe CAP criteria).",
-    caveats: ["Class mortality figures are the commonly cited PORT validation values; the full item list and class mortality are on the evidence verification list.",
+    caveats: ["30-day mortality by class (Fine 1997, verified 12/2026): I 0.1%, II 0.6%, III 0.9%, IV 9.5%, V 26.7%. Class mortality did not differ across the derivation and two validation cohorts.",
       "PSI under-weights hypoxemia and social factors: a low class does not override a need for oxygen or an unsafe home situation.",
       "Coexisting illnesses are pre-filled only when found in the chart; otherwise the clinician answers."],
     references: [
@@ -1494,7 +1498,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   function deltaRatio(ag, normalAg, hco3) { return (ag - normalAg) / (24 - hco3); }
   function deltaDelta(ag, normalAg, hco3) { return (ag - normalAg) - (24 - hco3); }
   // Teaching thresholds for the "consider" panel (listed in the evidence log for verification).
-  const AGT = { bunHigh: 60, bunMild: (C.SITE && C.SITE.bunULN) || 25, lactHigh: 4, lactMild: (C.SITE && C.SITE.lactateULN) || 2, bhbHigh: 3, bhbMild: 0.6, ckRhabdo: 1000, ckMarked: 5000, asaToxic: 30, asaSevere: 90 };
+  const AGT = { egfrUremic: 20, egfrMild: 45, agKidneyMax: 15, bunHigh: 60, bunMild: (C.SITE && C.SITE.bunULN) || 25, lactHigh: 4, lactMild: (C.SITE && C.SITE.lactateULN) || 2, bhbHigh: 3, bhbMild: 0.5, bhbHyper: 1.0, ckRhabdo: 1000, ckMarked: 5000, asaToxic: 30, asaSevere: 90, asaDialSugImpaired: 80, asaDialRecNormal: 100 };
   {
     const G1 = "Electrolytes", G2 = "Related labs (optional; feed the Consider panel)";
     const inputs = [
@@ -1506,6 +1510,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       { key: "normalMid", group: G1, label: "Normal anion gap used for the delta-delta (midpoint of local range)", type: "number", unit: "mmol/L", default: C.FALLBACK.anionGapMid },
       { key: "bun", group: G2, label: "BUN", type: "number", unit: "mg/dL", dp: 0, auto: { kind: "lab", key: "BUN" } },
       { key: "creat", group: G2, label: "Creatinine", type: "number", unit: "mg/dL", dp: 2, auto: { kind: "lab", key: "CREAT" } },
+      { key: "egfr", group: G2, label: "eGFR", type: "number", unit: "mL/min/1.73 m²", dp: 0, auto: { kind: "lab", key: "EGFR" } },
       { key: "lact", group: G2, label: "Lactate (lactic acid)", type: "number", unit: "mmol/L", dp: 1, auto: { kind: "lab", key: "LACTATE" } },
       { key: "bhb", group: G2, label: "Beta-hydroxybutyrate (BHB)", type: "number", unit: "mmol/L", dp: 1, auto: { kind: "lab", key: "BHB" } },
       { key: "etoh", group: G2, label: "Ethanol (EtOH)", type: "number", unit: "mg/dL", dp: 0, auto: { kind: "lab", key: "ETHANOL" } },
@@ -1515,19 +1520,25 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
 
     function considerPanel(v, elevated) {
       const out = [], n = k => U.has(v[k]) ? Number(v[k]) : null;
-      const bun = n("bun"), cr = n("creat"), lact = n("lact"), bhb = n("bhb"), etoh = n("etoh"), ck = n("ck"), asa = n("asa");
-      const crTxt = cr != null ? " (creatinine " + cr + ")" : "; check creatinine";
-      if (bun == null) out.push("BUN: not available. Renal failure (uremia) is a common cause of a high anion gap.");
-      else if (bun >= AGT.bunHigh) out.push("BUN " + bun + " mg/dL: SIGNIFICANTLY ELEVATED" + crTxt + ". Uremia may be contributing to the anion gap. Uremic acidosis usually appears once GFR is below about 20 mL/min.");
-      else if (bun > AGT.bunMild) out.push("BUN " + bun + " mg/dL: elevated (local normal 9–" + AGT.bunMild + ")" + crTxt + ", but usually not enough on its own to explain a high gap.");
-      else out.push("BUN " + bun + " mg/dL: not elevated. Uremia is unlikely to be the cause.");
+      const bun = n("bun"), cr = n("creat"), gfr = n("egfr"), lact = n("lact"), bhb = n("bhb"), etoh = n("etoh"), ck = n("ck"), asa = n("asa");
+      const ag = n("_agUsed");
+      const kid = [bun != null ? "BUN " + bun : null, cr != null ? "creatinine " + cr : null, gfr != null ? "eGFR " + gfr : null].filter(Boolean).join(", ");
+      // Uremia: judged by eGFR, not BUN (no validated BUN cutoff; urea has no charge). Abramowitz, Kidney Int 2012; Zijlstra, CKJ 2023.
+      if (gfr != null && gfr < AGT.egfrUremic) out.push("Kidney (" + kid + "): eGFR < " + AGT.egfrUremic + ". KIDNEY FAILURE MAY BE CONTRIBUTING: a high-gap acidosis from kidney failure alone usually appears at eGFR below about 15–20." + (ag != null && ag > AGT.agKidneyMax ? " An anion gap above " + AGT.agKidneyMax + " is rarely from kidney failure alone, so look for a second cause." : ""));
+      else if (gfr != null && gfr < AGT.egfrMild) out.push("Kidney (" + kid + "): eGFR " + AGT.egfrUremic + "–" + AGT.egfrMild + ". CKD raises the gap only slightly at this level; it does not explain a clearly high gap. Look for another cause.");
+      else if (gfr != null) out.push("Kidney (" + kid + "): eGFR ≥ " + AGT.egfrMild + ". Kidney failure is unlikely to be the cause.");
+      else if (bun != null && bun >= AGT.bunHigh) out.push("Kidney (" + kid + "): BUN markedly elevated, but no eGFR. BUN is a poor marker of uremia (it rises with bleeding, catabolism, steroids and dehydration); judge by eGFR — kidney failure causes a high gap usually only below eGFR 15–20.");
+      else if (bun != null && bun > AGT.bunMild) out.push("Kidney (" + kid + "): BUN elevated (local normal 9–" + AGT.bunMild + "); check eGFR. Kidney failure alone rarely explains a high gap unless eGFR is below about 15–20.");
+      else if (bun != null || cr != null) out.push("Kidney (" + kid + "): not suggestive of kidney failure; check eGFR if in doubt.");
+      else out.push("Kidney function: not available. Kidney failure is a cause of a high gap, usually only at eGFR below about 15–20.");
       if (lact == null) out.push("Lactate: not resulted. Consider ordering (sepsis, shock, seizure, metformin, toxins).");
       else if (lact >= AGT.lactHigh) out.push("Lactate " + lact + " mmol/L: MARKEDLY ELEVATED. Lactic acidosis is likely a major contributor.");
       else if (lact > AGT.lactMild) out.push("Lactate " + lact + " mmol/L: elevated (local normal ≤ " + AGT.lactMild + "). May contribute part of the gap.");
       else out.push("Lactate " + lact + " mmol/L: normal.");
       if (bhb == null) out.push("Beta-hydroxybutyrate: not resulted. Consider ordering (diabetic, alcoholic or starvation ketoacidosis).");
-      else if (bhb >= AGT.bhbHigh) out.push("BHB " + bhb + " mmol/L: KETOACIDOSIS RANGE. DKA if glucose is high; alcoholic or starvation ketoacidosis if glucose is normal or low.");
-      else if (bhb >= AGT.bhbMild) out.push("BHB " + bhb + " mmol/L: ketosis. May contribute part of the gap.");
+      else if (bhb >= AGT.bhbHigh) out.push("BHB " + bhb + " mmol/L: KETOACIDOSIS RANGE (≥ 3.0). DKA if glucose ≥ 200 or known diabetes with pH < 7.3 or HCO3 < 15 (euglycemic DKA with SGLT2 inhibitors); alcoholic or starvation ketoacidosis if glucose is normal or low.");
+      else if (bhb > AGT.bhbHyper) out.push("BHB " + bhb + " mmol/L: hyperketonemia (> 1.0), below the ketoacidosis level of 3.0. May contribute part of the gap.");
+      else if (bhb > AGT.bhbMild) out.push("BHB " + bhb + " mmol/L: mildly elevated (normal ≤ 0.5). Unlikely to explain a high gap.");
       else out.push("BHB " + bhb + " mmol/L: not elevated.");
       if (etoh == null) out.push("Ethanol: not resulted. Consider ordering. Ethanol does not raise the anion gap itself, but points to alcoholic ketoacidosis and raises the osmolal gap.");
       else if (etoh > 0) out.push("Ethanol " + etoh + " mg/dL: present. Ethanol itself does not raise the anion gap; think alcoholic ketoacidosis (check BHB) and co-ingestions. Use the Osmolal Gap calculator to look for toxic alcohols.");
@@ -1537,9 +1548,9 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       else if (ck >= AGT.ckRhabdo) out.push("CK " + ck + " U/L: elevated, consistent with rhabdomyolysis. May contribute.");
       else out.push("CK " + ck + " U/L: not in the rhabdomyolysis range.");
       if (asa == null) out.push("Salicylate: not resulted. Consider ordering for any unexplained high anion gap, especially with tachypnea, tinnitus, or a mixed respiratory alkalosis + metabolic acidosis.");
-      else if (asa >= AGT.asaSevere) out.push("Salicylate " + asa + " mg/dL: SEVERE TOXICITY RANGE. Contact poison control and nephrology now about hemodialysis (EXTRIP criteria). Repeat levels every 2 h.");
-      else if (asa > AGT.asaToxic) out.push("Salicylate " + asa + " mg/dL: TOXIC RANGE. Salicylate is likely contributing to the anion gap. Repeat levels every 2 h (absorption can be delayed); consider bicarbonate and poison control.");
-      else if (asa > 0) out.push("Salicylate " + asa + " mg/dL: detectable, within the usual therapeutic range (≤ 30). A single level can miss a still-rising level after ingestion; repeat if the story fits. Chronic toxicity can occur at lower levels.");
+      else if (asa >= AGT.asaDialSugImpaired) out.push("Salicylate " + asa + " mg/dL: SEVERE — EXTRIP DIALYSIS RANGE. EXTRIP 2015: dialysis recommended > 100 (normal kidney function) or > 90 (impaired); suggested > 90 (normal) or > 80 (impaired). Also dialyze for altered mental status, ARDS needing oxygen, failing standard therapy, or pH ≤ 7.20, at any level. Call nephrology and poison control now; continue bicarbonate.");
+      else if (asa > AGT.asaToxic) out.push("Salicylate " + asa + " mg/dL: TOXIC RANGE (> 30). Salicylate is likely contributing to the anion gap. Alkalinize the urine and call poison control; repeat levels every 1–3 h until clearly falling (absorption can be delayed). In chronic toxicity, consider dialysis at levels as low as about 40 with CNS changes or lung injury (ACMT).");
+      else if (asa > 0) out.push("Salicylate " + asa + " mg/dL: detectable, within the therapeutic range (15–30). A single level can miss a still-rising level (enteric-coated tablets, bezoars); repeat in 1–3 h if the story fits. Chronic toxicity can cause symptoms at these levels.");
       else out.push("Salicylate: not detected.");
       if (elevated) out.push("Not covered above: toxic alcohols (osmolal gap), metformin, iron, isoniazid, D-lactate, pyroglutamic acid (chronic acetaminophen).");
       return out;
@@ -1564,12 +1575,13 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
         const dAG = U.r1(used - mid), dHCO3 = U.r1(24 - hco3), ddv = U.r1(deltaDelta(used, mid, hco3)), corr = U.r1(hco3 + dAG);
         dd.push("ΔAG (acid added) = " + used + " − " + mid + " (normal gap) = " + dAG);
         dd.push("ΔHCO3 (bicarbonate used up) = 24 − " + hco3 + " = " + dHCO3);
-        dd.push("Delta-delta = ΔAG − ΔHCO3 = " + (ddv > 0 ? "+" : "") + ddv + "; corrected bicarbonate (HCO3 + ΔAG) = " + corr);
+        dd.push("Delta-delta = ΔAG − ΔHCO3 = " + (ddv > 0 ? "+" : "") + ddv + "; corrected bicarbonate (HCO3 + ΔAG) = " + corr + " → " +
+          (ddv > 6 ? "above +6: suggests an added metabolic alkalosis (Wrenn 1990), unless this is lactic acidosis, where bicarbonate falls only about 0.6 per 1-point rise in the gap (Berend, NEJM 2014), so +6 to +10 can still be a single process" : ddv < -6 ? "below −6: suggests an added normal-gap acidosis (Wrenn 1990)" : "within ±6: fits a single gap acidosis (Wrenn 1990)"));
         if (hco3 < 24) {
           const dr = Math.round(deltaRatio(used, mid, hco3) * 100) / 100;
           const dri = dr < 0.4 ? "< 0.4: a normal-gap (hyperchloremic) acidosis is the main process; the gap acid explains little of the low bicarbonate"
-            : dr < 0.8 ? "0.4–0.8: MIXED. A high-gap acidosis plus a normal-gap (hyperchloremic) acidosis; bicarbonate is lower than the gap explains"
-            : dr <= 2 ? "0.8–2: PURE high anion gap acidosis. The drop in bicarbonate matches the added acid (DKA often near 1; lactic acidosis often about 1.6)"
+            : dr < 1 ? "0.4 to < 1: MIXED. A high-gap acidosis plus a normal-gap (hyperchloremic) acidosis; bicarbonate is lower than the gap explains (in DKA, ratios just under 1 can still be a single process)"
+            : dr <= 2 ? "1–2: PURE high anion gap acidosis. The drop in bicarbonate matches the added acid (DKA often near 1; lactic acidosis often about 1.6)"
             : "> 2: MIXED. A high-gap acidosis plus a metabolic alkalosis (vomiting, diuretics, NG suction) or a pre-existing compensated respiratory acidosis; bicarbonate is higher than expected";
           dd.push("Delta ratio = (" + used + " − " + mid + ") / (24 − " + hco3 + ") = " + dr + " → " + dri);
         } else {
@@ -1582,7 +1594,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
         if (!hasAlb) details.push("Low albumin lowers the anion gap and can hide a high-gap acidosis. Add albumin to correct.");
         dd.push("Delta-delta only applies when the anion gap is elevated.");
       }
-      const sections = [{ title: "Delta-delta", items: dd }, { title: "Consider", items: considerPanel(v, elevated) }];
+      const sections = [{ title: "Delta-delta", items: dd }, { title: "Consider", items: considerPanel(Object.assign({}, v, { _agUsed: used }), elevated) }];
       return { complete: true, missing: [], score: used, scoreLabel: "AG " + used, level, category: cat, interpretation: interp, details, sections };
     }
     mods.push({ id: "anion-gap", title: "Anion Gap + Delta-Delta", subtitle: "Albumin correction, delta-delta, and labs to consider", category: "Chemistry / Tox",
@@ -1593,15 +1605,15 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
         "ΔAG = measured anion gap − normal anion gap: how much gap acid was added.",
         "ΔHCO3 = 24 − measured bicarbonate: how much bicarbonate was used up.",
         "In a pure gap acidosis, each mmol of added acid uses up about 1 mmol of bicarbonate, so ΔAG ≈ ΔHCO3 (delta ratio about 1–2).",
-        "Bicarbonate LOWER than the gap explains (delta ratio < 0.8, delta-delta negative): a second, normal-gap acidosis is also present (diarrhea, RTA, large-volume saline).",
-        "Bicarbonate HIGHER than the gap explains (delta ratio > 2, delta-delta strongly positive, corrected bicarbonate above normal): a metabolic alkalosis is also present (vomiting, diuretics, NG suction), or a chronic respiratory acidosis with compensation.",
+        "Bicarbonate LOWER than the gap explains (delta ratio < 1, delta-delta below −6): a second, normal-gap acidosis is also present (diarrhea, RTA, large-volume saline).",
+        "Bicarbonate HIGHER than the gap explains (delta ratio > 2, delta-delta above +6, corrected bicarbonate above normal): a metabolic alkalosis is also present (vomiting, diuretics, NG suction), or a chronic respiratory acidosis with compensation.",
         "Corrected bicarbonate = measured bicarbonate + ΔAG: roughly what the bicarbonate would be if the gap acid were removed.",
-        "Lactic acidosis often runs a ratio near 1.6, and DKA nearer 1 (ketones are lost in the urine), so a modestly positive delta-delta can still be a single process. Confirm with a blood gas."
+        "Lactic acidosis often runs a ratio near 1.6, and DKA nearer 1 (ketones are lost in the urine), so a modestly positive delta-delta can still be a single process. The ratio varies a lot in individual patients (Rastegar 2007): a value other than 1 is not proof of a mixed disorder. Confirm with a blood gas."
       ] },
-      evidence: "Kraut & Madias, CJASN 2007; Figge, Crit Care Med 1998 (+2.5 per g/dL albumin); Rastegar, JASN 2007 (delta ratio). Delta-ratio bands and Consider-panel thresholds are teaching conventions.",
+      evidence: "Kraut & Madias, CJASN 2007; Figge, Crit Care Med 1998 (+2.5 per g/dL albumin); Rastegar, JASN 2007 and Wrenn, Ann Emerg Med 1990 (delta ratio / delta gap); Abramowitz, Kidney Int 2012 (CKD and the gap); ADA/EASD 2024 (BHB ≥ 3.0); EXTRIP, Ann Emerg Med 2015 (salicylate). CK cutoffs are teaching conventions.",
       caveats: ["the local main hospital anion gap reference range is 5–13 mmol/L: above 13 is flagged as elevated, and the midpoint (9) is the normal gap used for the delta-delta.",
         "Interpret with a blood gas: the delta-delta assumes a primary metabolic acidosis and a normal bicarbonate of 24.",
-        "Consider-panel cutoffs (BUN > 23 (local upper limit) / ≥ 60, lactate > 2.2 (local upper limit) / ≥ 4, BHB ≥ 0.6 / ≥ 3, CK ≥ 1000 / ≥ 5000, salicylate > 30 / ≥ 90) are teaching thresholds, not validated decision rules."],
+        "Consider-panel cutoffs (kidney failure judged by eGFR < 20 (Abramowitz 2012; no validated BUN cutoff), lactate > 2.2 (local limit) / ≥ 4, BHB > 0.5 / > 1.0 / ≥ 3.0 (ADA 2024), salicylate > 30 / EXTRIP 80–100) are from the literature; CK ≥ 1,000 / ≥ 5,000 is a teaching convention."],
       references: [
         U.ref("Kraut JA, Madias NE. Serum anion gap: its uses and limitations in clinical medicine. Clin J Am Soc Nephrol. 2007;2(1):162-174.", "Serum anion gap: its uses and limitations in clinical medicine"),
         U.ref("Figge J, Jabor A, Kazda A, Fencl V. Anion gap and hypoalbuminemia. Crit Care Med. 1998;26(11):1807-1810.", "Anion gap and hypoalbuminemia Figge"),
@@ -1779,7 +1791,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       { key: "eligible", label: "Minor head injury: GCS 13–15 with witnessed LOC, definite amnesia, or witnessed disorientation, within 24 h", type: "bool", required: true, group: "Eligibility" },
       { key: "anticoag", label: "On an anticoagulant or has a bleeding disorder (rule does not apply)", type: "bool", required: true, group: "Eligibility", auto: { kind: "med", key: "ANTICOAG" } },
       { key: "seizure", label: "Seizure after the injury (rule does not apply)", type: "bool", required: true, group: "Eligibility" },
-      { key: "otherEx", label: "Other exclusion: obvious open/depressed fracture, acute focal deficit, unstable vitals, pregnancy, return visit for the same injury", type: "bool", required: true, group: "Eligibility" },
+      { key: "otherEx", label: "Other exclusion: age < 16, no clear trauma as the main event (primary seizure or syncope), obvious penetrating injury or depressed fracture, acute focal deficit, unstable vitals with major trauma, pregnancy, return visit for the same injury", type: "bool", required: true, group: "Eligibility" },
       { key: "gcs2h", label: "GCS < 15 at 2 hours after injury", type: "bool", required: true, group: "High risk (neurosurgical intervention)" },
       { key: "openFx", label: "Suspected open or depressed skull fracture", type: "bool", required: true, group: "High risk (neurosurgical intervention)" },
       { key: "basal", label: "Any sign of basal skull fracture (hemotympanum, raccoon eyes, CSF oto/rhinorrhea, Battle's sign)", type: "bool", required: true, group: "High risk (neurosurgical intervention)" },
@@ -1805,7 +1817,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     mods.push({ id: "ct-head", title: "Canadian CT Head Rule", subtitle: "Adult minor head injury — who needs CT", category: "Trauma",
       synonyms: ["head ct", "head injury", "canadian ct head", "cchr", "tbi"], inputs, compute,
       evidence: "Stiell, Lancet 2001 (100% sensitivity for neurosurgical intervention); Stiell, JAMA 2005 (vs New Orleans Criteria).",
-      caveats: ["Derivation N, full exclusion list and 2005 sensitivity/specificity are on the evidence verification list.",
+      caveats: ["Derivation (Stiell 2001, n = 3,121): 5 high-risk factors 100% sensitive for neurosurgical intervention (specificity 68.7%); all 7 factors 98.4% sensitive for clinically important brain injury (specificity 49.6%). Validation (JAMA 2005, GCS 15, n = 1,822): 100% sensitive for both, CT rate 52% vs 88% for New Orleans.",
+        "Less studied, and less sensitive, in intoxicated patients (about 70% for brain injury in 2005), coagulopathy, age > 75, and > 24 h after injury.",
         "Anticoagulant use is pre-filled from the active medication list; verify, since home meds may be incomplete."],
       references: [
         U.ref("Stiell IG, Wells GA, Vandemheen K, et al. The Canadian CT Head Rule for patients with minor head injury. Lancet. 2001;357(9266):1391-1396.", "The Canadian CT Head Rule for patients with minor head injury"),
@@ -1910,7 +1923,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
         lab("2951-2", "Sodium", 138, "mmol/L", 1), lab("2075-0", "Chloride", 98, "mmol/L", 1), lab("2028-9", "CO2, total", 12, "mmol/L", 1),
         lab("2345-7", "Glucose", 90, "mg/dL", 1), lab("3094-0", "BUN", 14, "mg/dL", 1), lab("2692-2", "Osmolality, serum", 320, "mOsm/kg", 1),
         lab("5643-2", "Ethanol", "<10", "mg/dL", 1), lab("1751-7", "Albumin", 2.8, "g/dL", 1), lab("17861-6", "Calcium", 7.6, "mg/dL", 1),
-        lab("2524-7", "Lactate", 3.1, "mmol/L", 1), lab("53060-9", "Beta-hydroxybutyrate", 0.4, "mmol/L", 1), lab("2157-6", "CK", 640, "U/L", 1), lab("2160-0", "Creatinine", 1.1, "mg/dL", 1), lab("4024-6", "Salicylate", "<3", "mg/dL", 1),
+        lab("2524-7", "Lactate", 3.1, "mmol/L", 1), lab("53060-9", "Beta-hydroxybutyrate", 0.4, "mmol/L", 1), lab("2157-6", "CK", 640, "U/L", 1), lab("2160-0", "Creatinine", 1.1, "mg/dL", 1), lab("98979-8", "eGFR (CKD-EPI 2021)", 82, "mL/min/1.73m2", 1), lab("4024-6", "Salicylate", "<3", "mg/dL", 1),
         vit("8867-4", "Pulse", 112, "/min", 0.2), vit("9279-1", "Resp rate", 28, "/min", 0.2), bp(118, 70, 0.2)],
       conditions: [], meds: [] },
 
