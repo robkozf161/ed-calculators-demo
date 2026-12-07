@@ -29,13 +29,13 @@ main { padding: 12px 18px 30px; max-width: 900px; }
 h1 { font-size: 20px; margin: 4px 0 0; } .subtitle { margin: 2px 0 10px; color: var(--muted); }
 .result { border-radius:10px; padding:10px 14px; margin-bottom:12px; border:1px solid var(--line); position: sticky; top: 52px; z-index: 3; }
 .result .big { font-size: 22px; font-weight: 800; } .result .cat { font-weight:700; } .result p { margin: 4px 0; }
-.result .det { margin: 4px 0; padding-left: 18px; font-size: 13px; } .row .warn { color:#9a3412; background:#fff7ed; border:1px solid #fdba74; border-radius:6px; padding:3px 8px; margin-top:4px; font-size:13px; } .navbtn.disabled { opacity:.45; cursor:not-allowed; } .navbtn.disabled:hover { background:none; } .cat.off .catname { color:#a33; }
+.result .det { margin: 4px 0; padding-left: 18px; font-size: 13px; } .row .warn { color:#9a3412; background:#fff7ed; border:1px solid #fdba74; border-radius:6px; padding:3px 8px; margin-top:4px; font-size:13px; } .navbtn.disabled { opacity:.45; } .navbtn.disabled.on { opacity:.8; } .cat.off .catname { color:#a33; }
 .chartbtn { border:1px solid var(--line); margin-bottom:6px; } .showall { display:block; font-size:12px; color:var(--muted); margin:12px 4px; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 14px; margin:10px 0; } .card h3 { margin:2px 0 8px; font-size:15px; }
 table.chart { width:100%; border-collapse:collapse; font-size:13px; } table.chart th, table.chart td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); } table.chart tr.missing td { color:var(--muted); }
 .tag { font-size:11.5px; padding:1px 7px; border-radius:10px; white-space:nowrap; } .tag.ok { background:#e2f4e8; color:#17653a; } .tag.old { background:#fff1d6; color:#8a5a00; } .tag.none { background:#eee; color:#666; } .tag.warn { background:#fde2e0; color:#a12; }
 .modgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:8px; } .modbtn { text-align:left; border:1px solid var(--line); background:#f7faff; border-radius:8px; padding:8px 10px; cursor:pointer; font:inherit; } .modbtn:hover { background:#e7f0fb; } .modbtn strong { display:block; } .modbtn span { display:block; font-size:12px; color:var(--muted); }
-.unfit { font-size:12px; color:var(--muted); margin-top:8px; } .small { font-size:12px; color:var(--muted); }
+.unfit { font-size:12px; color:var(--muted); margin-top:8px; } .modbtn.off { opacity:.45; background:#f3f3f3; } .decision { margin:0 0 10px; font-size:14px; } .decision a { font-size:13px; white-space:nowrap; } .notfor { background:#fff7ed; border:1px solid #fdba74; color:#9a3412; border-radius:6px; padding:6px 10px; font-size:13px; } .notes.about p { margin:6px 0; font-size:13px; line-height:1.45; } .small { font-size:12px; color:var(--muted); }
 .result .sec h4 { margin: 10px 0 2px; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; } .result .missing { font-style: italic; }
 .lvl-low { background:var(--lowbg); border-color:#a9d8bb; } .lvl-low .big, .lvl-low .cat { color:var(--low); }
 .lvl-mod { background:var(--modbg); border-color:#efd29a; } .lvl-mod .big, .lvl-mod .cat { color:var(--mod); }
@@ -802,15 +802,15 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     { key: "edDx", label: "Diagnosis in the ED", type: "choice", required: true, group: "Diagnosis in ED", options: [
       { value: "vasovagal", label: "Vasovagal syncope (−2)" }, { value: "cardiac", label: "Cardiac syncope (+2)" }, { value: "neither", label: "Neither (0)" }] },
     // FAINT (age >= 60)
-    { key: "fHf", label: "History of heart Failure (+1)", type: "bool", group: "FAINT (age ≥ 60)", showIf: v => v.age >= 60,
+    { key: "fHf", label: "History of heart Failure (+1)", type: "bool", group: "FAINT score (age ≥ 60, optional): heart Failure, Arrhythmia, Initial ECG, NT-proBNP, Troponin T", showIf: v => v.age >= 60,
       auto: { kind: "condition", key: "CHF", onlyIfFound: true } },
-    { key: "fArr", label: "History of cardiac Arrhythmia (+1)", type: "bool", group: "FAINT (age ≥ 60)", showIf: v => v.age >= 60,
+    { key: "fArr", label: "History of cardiac Arrhythmia (+1)", type: "bool", group: "FAINT score (age ≥ 60, optional): heart Failure, Arrhythmia, Initial ECG, NT-proBNP, Troponin T", showIf: v => v.age >= 60,
       auto: { kind: "condition", key: "ARRHYTHMIA", onlyIfFound: true } },
-    { key: "fEcg", label: "Initial abnormal ECG: non-sinus rhythm, BBB/Mobitz II/3rd-degree block, Q waves, ST changes, long QT (+1)", type: "bool", group: "FAINT (age ≥ 60)", showIf: v => v.age >= 60 },
-    { key: "fBnp", label: "NT-proBNP (> " + FAINT_NTPROBNP + " = +2)", type: "number", unit: "pg/mL", dp: 0, group: "FAINT (age ≥ 60)", showIf: v => v.age >= 60,
+    { key: "fEcg", label: "Initial abnormal ECG: non-sinus rhythm, BBB/Mobitz II/3rd-degree block, Q waves, ST changes, long QT (+1)", type: "bool", group: "FAINT score (age ≥ 60, optional): heart Failure, Arrhythmia, Initial ECG, NT-proBNP, Troponin T", showIf: v => v.age >= 60 },
+    { key: "fBnp", label: "NT-proBNP (> " + FAINT_NTPROBNP + " = +2)", type: "number", unit: "pg/mL", dp: 0, group: "FAINT score (age ≥ 60, optional): heart Failure, Arrhythmia, Initial ECG, NT-proBNP, Troponin T", showIf: v => v.age >= 60,
       hint: "local NT-proBNP bands: < 125 normal · 125–450 CHF not excluded · 450–1,000 borderline · > 1,000 CHF · > 10,000 severe CHF.",
       auto: { kind: "lab", key: "NTPROBNP" } },
-    { key: "fTnt", label: "hs-Troponin T (> " + FAINT_HSTNT + " = +1; hs-TnI cannot be used)", type: "number", unit: "ng/L", dp: 0, group: "FAINT (age ≥ 60)", showIf: v => v.age >= 60,
+    { key: "fTnt", label: "hs-Troponin T (> " + FAINT_HSTNT + " = +1; hs-TnI cannot be used)", type: "number", unit: "ng/L", dp: 0, group: "FAINT score (age ≥ 60, optional): heart Failure, Arrhythmia, Initial ECG, NT-proBNP, Troponin T", showIf: v => v.age >= 60,
       hint: "local uses high-sensitivity troponin I (99th percentile male 54 / female 34 pg/mL), not troponin T. FAINT was derived with hs-TnT, so leave this blank unless an hs-TnT result exists; FAINT then reports as incomplete.",
       auto: { kind: "lab", key: "TROPONIN_T" } }
   ];
@@ -831,30 +831,44 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     return s;
   }
 
+  // FAINT is reported on its own, whether or not the CSRS is complete.
   function faint(v) {
-    let s = 0; const unknown = [];
-    if (v.fHf === true) s += 1; else if (v.fHf == null) unknown.push("heart failure history");
-    if (v.fArr === true) s += 1; else if (v.fArr == null) unknown.push("arrhythmia history");
-    if (v.fEcg === true) s += 1; else if (v.fEcg == null) unknown.push("ECG");
-    if (U.has(v.fBnp)) { if (Number(v.fBnp) > FAINT_NTPROBNP) s += 2; } else unknown.push("NT-proBNP");
-    if (U.has(v.fTnt)) { if (Number(v.fTnt) > FAINT_HSTNT) s += 1; } else unknown.push("hs-TnT");
-    if (s >= 1) return "FAINT ≥ " + s + ": NOT low risk (30-day serious outcome 6.9% vs 0.9% at score 0)" + (unknown.length ? "; not yet entered: " + unknown.join(", ") : "");
-    if (unknown.length) return "FAINT incomplete (needs " + unknown.join(", ") + "). With hs-TnI only, FAINT can rule IN risk but not rule it out.";
-    return "FAINT 0: low risk (30-day serious outcome 0.9%; sensitivity 96.7%, specificity 22.2%)";
+    let s = 0; const unknown = [], hits = [];
+    if (v.fHf === true) { s += 1; hits.push("heart failure +1"); } else if (v.fHf == null) unknown.push("heart failure history");
+    if (v.fArr === true) { s += 1; hits.push("arrhythmia +1"); } else if (v.fArr == null) unknown.push("arrhythmia history");
+    if (v.fEcg === true) { s += 1; hits.push("abnormal ECG +1"); } else if (v.fEcg == null) unknown.push("ECG");
+    if (U.has(v.fBnp)) { if (Number(v.fBnp) > FAINT_NTPROBNP) { s += 2; hits.push("NT-proBNP > " + FAINT_NTPROBNP + " +2"); } } else unknown.push("NT-proBNP");
+    if (U.has(v.fTnt)) { if (Number(v.fTnt) > FAINT_HSTNT) { s += 1; hits.push("hs-TnT > " + FAINT_HSTNT + " +1"); } } else unknown.push("hs-TnT");
+    const pts = hits.length ? " (" + hits.join(", ") + ")" : "";
+    if (s >= 1) return { score: s, low: false, items: [
+      "FAINT " + (unknown.length ? "≥ " : "") + s + pts + ": NOT low risk.",
+      "Meaning: in the derivation study, 6.9% of patients with FAINT ≥ 1 had a serious 30-day outcome, vs 0.9% at FAINT 0.",
+      unknown.length ? "Not entered: " + unknown.join(", ") + " (can only raise the score)." : null].filter(Boolean) };
+    if (unknown.length) {
+      const onlyTnt = unknown.length === 1 && unknown[0] === "hs-TnT";
+      return { score: null, low: null, items: [
+        "FAINT 0 so far — cannot be called low risk yet: " + unknown.join(", ") + " not entered.",
+        onlyTnt ? "local runs troponin I, not troponin T, so FAINT can flag risk but can never confirm low risk here. Use the CSRS for the discharge decision."
+                : "Each blank item could add points; FAINT 0 requires every item to be negative." ] };
+    }
+    return { score: 0, low: true, items: ["FAINT 0: low risk.", "Meaning: 0.9% serious 30-day outcome in derivation (sensitivity 96.7%, specificity 22.2%); not yet externally validated."] };
   }
+  const faintTouched = v => ["fHf", "fArr", "fEcg", "fBnp", "fTnt"].some(k => v[k] != null && v[k] !== "");
 
   function compute(v) {
+    const sections = [];
+    if (Number(v.age) >= 60 && faintTouched(v)) sections.push({ title: "FAINT score (age ≥ 60)", items: faint(v).items });
     const req = ["vasovagal", "heartDz", "sbpAbn", "trop", "axis", "qrs", "qtc", "edDx", "age"];
     const missing = U.missing(inputs, v, req);
-    if (missing.length) return { complete: false, missing, scoreLabel: "Incomplete", level: "info", details: [] };
+    if (missing.length) return { complete: false, missing, scoreLabel: "CSRS incomplete", level: "info", details: [], sections };
     const s = csrs(v), g = GROUPS.find(x => s <= x.max);
     const details = ["CSRS " + s + " (range −3 to 11)"];
-    if (Number(v.age) >= 60) details.push(faint(v));
-    return { complete: true, missing: [], score: s, scoreLabel: "CSRS " + s, level: g.level, category: g.label, interpretation: g.text, details };
+    if (Number(v.age) >= 60 && !faintTouched(v)) details.push("Age ≥ 60: the optional FAINT score is below the CSRS questions.");
+    return { complete: true, missing: [], score: s, scoreLabel: "CSRS " + s, level: g.level, category: g.label, interpretation: g.text, details, sections };
   }
 
   const M = U.register({
-    id: "syncope", title: "Syncope (CSRS + FAINT)", subtitle: "30-day serious outcomes after ED syncope", category: "Cardiac",
+    id: "syncope", title: "Syncope: Canadian Syncope Risk Score (CSRS) + FAINT", subtitle: "30-day serious outcomes after ED syncope", category: "Cardiac",
     synonyms: ["syncope", "faint", "canadian syncope", "csrs", "passed out"], inputs, compute, exportsForTest: { csrs, faint },
     evidence: "Thiruganasambandamoorthy, JAMA Intern Med 2020 (CSRS validation, n=3,819, AUC 0.91); Probst, Ann Emerg Med 2020 (FAINT); BASEL IX, Ann Intern Med 2022.",
     caveats: [
@@ -1132,13 +1146,14 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     { key: "age", label: "Age", type: "number", unit: "years", auto: { kind: "age" }, required: true },
     { key: "unitType", label: "D-dimer unit type (check the lab result)", type: "choice", required: true,
       auto: { kind: "custom", fn: ctx => {
-        const r = ctx.labs.DDIMER; if (!r) return { value: null };
+        const r = ctx.labs.DDIMER;
+        if (!r) return C.SITE && C.SITE.dDimerUnit ? { value: C.SITE.dDimerUnit, source: "The local lab reports D-dimer in ng/mL " + C.SITE.dDimerUnit + " (pre-selected)" } : { value: null };
         if (C.LABS.DDIMER.feuLoinc.includes(r.loinc) || /feu/i.test(r.rawUnit || "")) return { value: "FEU", source: "From result code/unit: FEU" };
         if (C.LABS.DDIMER.dduLoinc.includes(r.loinc) || /ddu/i.test(r.rawUnit || "")) return { value: "DDU", source: "From result code/unit: DDU" };
         if (C.SITE && C.SITE.dDimerUnit) return { value: C.SITE.dDimerUnit, source: "The local lab reports D-dimer in ng/mL " + C.SITE.dDimerUnit + " (confirm on the result)" };
         return { value: null, source: "Unit type not identifiable from the result — select it" };
       } },
-      options: [{ value: "FEU", label: "FEU (fibrinogen-equivalent units)" }, { value: "DDU", label: "DDU (D-dimer units)" }] },
+      options: [{ value: "DDU", label: "DDU (D-dimer units) — local" }, { value: "FEU", label: "FEU (fibrinogen-equivalent units) — outside labs" }] },
     { key: "ddimer", label: "D-dimer result (optional, to compare)", type: "number", unit: "ng/mL (= µg/L)", dp: 0,
       auto: { kind: "lab", key: "DDIMER" }, hint: "µg/mL and mg/L results are converted to ng/mL automatically (× 1000)." },
     { key: "conventional", label: "Lab's VTE cut-off (unadjusted)", type: "number", unit: "ng/mL", dp: 0,
@@ -1237,7 +1252,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   }
 
   const M = U.register({
-    id: "spesi", title: "sPESI", subtitle: "Simplified PE Severity Index — confirmed PE", category: "PE / VTE",
+    id: "spesi", title: "sPESI (PE: home or admit?)", subtitle: "Confirmed PE — low risk for outpatient treatment? Not a thrombolysis tool", category: "PE / VTE",
     synonyms: ["pesi", "pulmonary embolism", "outpatient pe", "pe severity"], inputs, compute,
     evidence: "Jiménez, Arch Intern Med 2010 (30-day mortality 1.0% vs 10.9%; 1.1% in RIETE, n=7,106); ESC 2019 PE guideline.",
     caveats: ["For patients with CONFIRMED PE only.",
@@ -1256,7 +1271,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
 (function (root) {
   const U = root.ERCALC_UTIL || require("./_util.js");
 
-  const G_DEMO = "Demographics", G_COMORB = "Coexisting illness", G_EXAM = "Exam", G_LAB = "Labs & imaging (not done = normal)", G_SEV = "ATS/IDSA severe CAP";
+  const G_DEMO = "STEP 1 — PSI: home or admit? Demographics", G_COMORB = "Coexisting illness", G_EXAM = "Exam", G_LAB = "Labs & imaging (not done = normal)", G_SEV = "STEP 2 — only if admitting: ward or ICU? (ATS/IDSA severe CAP criteria; RR ≥ 30 and altered mental status above count automatically)";
   const inputs = [
     { key: "age", label: "Age", type: "number", unit: "years", auto: { kind: "age" }, required: true, group: G_DEMO },
     { key: "female", label: "Female (age − 10)", type: "bool", required: true, auto: { kind: "sexFemale" }, group: G_DEMO },
@@ -1319,6 +1334,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     const nMinor = minors.filter(k => v[k] === true).length;
     const major = v.pressors === true || v.vent === true;
     const unanswered = minors.concat(["pressors", "vent"]).filter(k => v[k] == null).length;
+    if (!major && nMinor < 3 && ["pressors", "vent", "pf250", "multilobar", "fluids"].every(k => v[k] == null))
+      return { severe: false, text: "Not answered — only needed if you are admitting. (" + nMinor + " minor criteria already met from the chart and Step 1.)" };
     if (major || nMinor >= 3) return { severe: true, text: "SEVERE CAP by ATS/IDSA criteria (" + (major ? "major criterion" : nMinor + " minor criteria") + ") — consider ICU / higher level of care" };
     return { severe: false, text: "Severe CAP criteria not met: " + nMinor + " minor, 0 major" + (unanswered ? " (" + unanswered + " not yet answered)" : "") };
   }
@@ -1330,16 +1347,18 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     const sev = severeCap(v);
     if (classOne(v)) {
       return { complete: true, missing: [], score: 0, scoreLabel: "PSI class I", level: sev.severe ? "high" : "low", category: "Class I: 30-day mortality about 0.1%",
-        interpretation: "Age ≤ 50, no coexisting illness and normal vital signs/mental status. Outpatient treatment usually appropriate.", details: [sev.text] };
+        interpretation: "Step 1: age ≤ 50, no coexisting illness and normal vital signs/mental status. Outpatient treatment usually appropriate.", details: [],
+        sections: [{ title: "Step 2 — ward or ICU (severe CAP)", items: [sev.text] }] };
     }
     const pts = psiPoints(v), c = CLASSES.find(x => pts <= x.max);
     return { complete: true, missing: [], score: pts, scoreLabel: "PSI " + pts + " · class " + c.cls, level: sev.severe ? "high" : c.level,
-      category: "Class " + c.cls + ": 30-day mortality about " + c.mort, interpretation: c.rec,
-      details: [sev.text, "Labs not done are counted as normal, as in the original PSI."] };
+      category: "Class " + c.cls + ": 30-day mortality about " + c.mort, interpretation: "Step 1 (home or admit): " + c.rec,
+      details: ["Labs not done are counted as normal, as in the original PSI."],
+      sections: [{ title: "Step 2 — ward or ICU (severe CAP)", items: [sev.text] }] };
   }
 
   const M = U.register({
-    id: "psi-cap", title: "Pneumonia (PSI + severe CAP)", subtitle: "Site of care for community-acquired pneumonia", category: "Infection",
+    id: "psi-cap", title: "Pneumonia: PSI (home vs admit) + Severe CAP (ward vs ICU)", subtitle: "Two decisions: Step 1 PSI for everyone; Step 2 severe CAP only if admitting", category: "Infection",
     synonyms: ["pneumonia", "cap", "psi", "port", "curb", "curb-65", "pneumonia severity"], inputs, compute, exportsForTest: { psiPoints, classOne, severeCap },
     evidence: "Fine, NEJM 1997 (PSI/PORT); ATS/IDSA CAP guideline, Metlay, AJRCCM 2019 (PSI preferred over CURB-65; severe CAP criteria).",
     caveats: ["30-day mortality by class (Fine 1997, verified 12/2026): I 0.1%, II 0.6%, III 0.9%, IV 9.5%, V 26.7%. Class mortality did not differ across the derivation and two validation cohorts.",
@@ -1382,14 +1401,15 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
 
   const inputs = [
     { key: "site", label: "Suspected source", type: "choice", required: true, options: [
-      { value: "upper", label: "Upper GI bleed (Glasgow-Blatchford + AIMS65)" }, { value: "lower", label: "Lower GI bleed (Oakland)" }] },
+      { value: "upper", label: "Upper GI bleed (Glasgow-Blatchford + AIMS65)" }, { value: "lower", label: "Lower GI bleed (Oakland)" }],
+      hint: "Upper: hematemesis or coffee-ground emesis; melena usually (BUN/creatinine ratio > 30 favors upper). Lower: bright red or maroon blood per rectum in a stable patient. Brisk hematochezia with shock can be an upper source (about 1 in 10) — treat as upper until proven otherwise." },
     { key: "age", label: "Age", type: "number", unit: "years", auto: { kind: "age" }, required: true, group: "Shared" },
     { key: "male", label: "Male sex", type: "bool", auto: { kind: "sexMale" }, required: true, group: "Shared" },
     { key: "hgb", label: "Hemoglobin", type: "number", unit: "g/dL", dp: 1, auto: { kind: "lab", key: "HGB" }, required: true, group: "Shared" },
     { key: "sbp", label: "Systolic BP", type: "number", unit: "mmHg", dp: 0, auto: { kind: "vital", key: "SBP" }, required: true, group: "Shared" },
     { key: "hr", label: "Heart rate", type: "number", unit: "/min", dp: 0, auto: { kind: "vital", key: "HR" }, required: true, group: "Shared" },
     { key: "bun", label: "BUN", type: "number", unit: "mg/dL", dp: 0, auto: { kind: "lab", key: "BUN" }, group: "Glasgow-Blatchford", showIf: up },
-    { key: "melena", label: "Melena (+1)", type: "bool", group: "Glasgow-Blatchford", showIf: up },
+    { key: "melena", label: "Melena (+1) — black, tarry stool, by history or on exam", type: "bool", group: "Glasgow-Blatchford", showIf: up },
     { key: "syncope", label: "Presented with syncope (+2)", type: "bool", group: "Glasgow-Blatchford", showIf: up },
     { key: "hepatic", label: "Hepatic disease (+2)", type: "bool", group: "Glasgow-Blatchford", showIf: up, auto: { kind: "condition", key: "LIVER", onlyIfFound: true } },
     { key: "cardiacFailure", label: "Cardiac failure (+2)", type: "bool", group: "Glasgow-Blatchford", showIf: up, auto: { kind: "condition", key: "CHF", onlyIfFound: true } },
@@ -1397,7 +1417,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     { key: "inr", label: "INR (AIMS65: > 1.5)", type: "number", unit: "", dp: 1, auto: { kind: "lab", key: "INR" }, group: "AIMS65 (mortality)", showIf: up },
     { key: "ams", label: "Altered mental status", type: "bool", group: "AIMS65 (mortality)", showIf: up },
     { key: "prevLgib", label: "Previous admission for lower GI bleeding (+1)", type: "bool", group: "Oakland", showIf: low },
-    { key: "dre", label: "Blood on digital rectal exam (+1)", type: "bool", group: "Oakland", showIf: low }
+    { key: "dre", label: "Blood on digital rectal exam (+1)", type: "bool", group: "Oakland", showIf: low,
+      hint: "Visible blood on the glove (red, maroon or clots). A hemoccult-positive smear alone does not count: the Oakland paper scored blood seen on exam, and every patient in it already had visible bleeding." }
   ];
 
   function compute(v) {
@@ -1842,6 +1863,9 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       if (v.eligible === false || v.anticoag === true || v.seizure === true || v.otherEx === true)
         return { complete: true, missing: [], scoreLabel: "Rule does not apply", level: "warn", category: "Excluded from the Canadian CT Head Rule",
           interpretation: v.anticoag === true ? "Anticoagulated patients were excluded; most guidelines favor CT." : "Use clinical judgment; CT is often indicated.", details: [] };
+      // The rule only applies once eligibility is confirmed: answer those first (age >= 65 alone does not mean CT outside the rule's population).
+      const elig = U.missing(inputs, v, ["eligible", "anticoag", "seizure", "otherEx"]);
+      if (elig.length) return { complete: false, missing: elig, scoreLabel: "Incomplete", level: "info", details: ["Answer the eligibility questions first: the rule applies only to minor head injury with LOC, amnesia or disorientation."] };
       const highHit = ["gcs2h", "openFx", "basal", "vomit"].filter(k => v[k] === true);
       if (U.has(v.age) && Number(v.age) >= 65) highHit.push("age");
       const label = k => k === "age" ? "Age ≥ 65" : inputs.find(i => i.key === k).label;
@@ -1868,7 +1892,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   {
     const inputs = [
       { key: "age", label: "Age", type: "number", unit: "years", auto: { kind: "age" }, required: true },
-      { key: "eligible", label: "Alert (GCS 15), stable trauma patient with concern for neck injury", type: "bool", required: true, group: "Eligibility" },
+      { key: "eligible", label: "Alert (GCS 15), stable trauma patient with neck pain — or no neck pain but a visible injury above the clavicles, not ambulatory, and a dangerous mechanism", type: "bool", required: true, group: "Eligibility" },
       { key: "excluded", label: "Exclusion: penetrating trauma, acute paralysis, known vertebral disease, prior C-spine surgery, pregnancy", type: "bool", required: true, group: "Eligibility" },
       { key: "mech", label: "Dangerous mechanism: fall ≥ 3 ft or 5 stairs, axial load (diving), high-speed MVC/rollover/ejection, motorized recreational vehicle, bicycle collision", type: "bool", required: true, group: "1. High-risk factor? (yes → image)" },
       { key: "paresth", label: "Paresthesias in the extremities", type: "bool", required: true, group: "1. High-risk factor? (yes → image)" },
@@ -1878,6 +1902,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     function compute(v) {
       if (U.has(v.age) && Number(v.age) < 16) return { complete: true, missing: [], scoreLabel: "Not applicable", level: "warn", category: "Age < 16", interpretation: "The rule was derived in adults.", details: [] };
       if (v.eligible === false || v.excluded === true) return { complete: true, missing: [], scoreLabel: "Rule does not apply", level: "warn", category: "Outside the Canadian C-Spine population", interpretation: "Use clinical judgment.", details: [] };
+      const elig = U.missing(inputs, v, ["eligible", "excluded"]);
+      if (elig.length) return { complete: false, missing: elig, scoreLabel: "Incomplete", level: "info", details: ["Answer the eligibility questions first."] };
       if ((U.has(v.age) && Number(v.age) >= 65) || v.mech === true || v.paresth === true)
         return { complete: true, missing: [], scoreLabel: "Image the C-spine", level: "high", category: "High-risk factor present", interpretation: "Radiography indicated (CT per local protocol).",
           details: [Number(v.age) >= 65 ? "Age ≥ 65" : null, v.mech ? "Dangerous mechanism" : null, v.paresth ? "Paresthesias" : null].filter(Boolean) };
@@ -1900,6 +1926,108 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
 
   for (const m of mods) U.register(m);
   if (typeof module !== "undefined") module.exports = mods;
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+/* ---- zz-about.js ---- */
+/* "What it's for" and "Evidence behind it" for every calculator. Loaded after all modules; attaches m.about.
+   decision: the one question the calculator answers (shown under the title).
+   what: how it works / what the result means.  evidence: who built it, how it was tested, how strong. */
+(function (root) {
+  const ABOUT = {
+    "heart": {
+      decision: "Can this chest-pain patient go home without more cardiac testing?",
+      what: "Scores History, ECG, Age, Risk factors and Troponin (0–2 each) to estimate the 6-week risk of major adverse cardiac events (heart attack, coronary revascularization or death). 0–3 = low risk, early discharge candidate; 4–6 = moderate, observe and test further; 7–10 = high, early invasive strategy.",
+      evidence: "Derived in the Netherlands (Six 2008) and validated prospectively in 2,388 patients at 10 hospitals (Backus 2013): event rates 1.7% (low), 16.6% (moderate), 50.1% (high). The HEART Pathway randomized trial (Mahler 2015) added serial troponins and safely increased early discharge. With high-sensitivity troponin, a low HEART score plus negative serial troponins misses very few events. Strength: high — widely validated and guideline-endorsed."
+    },
+    "syncope": {
+      decision: "After the ED work-up, is this syncope patient safe to go home, or should the patient be monitored or admitted?",
+      what: "Canadian Syncope Risk Score (CSRS): 9 items (history, exam, ECG, troponin and the ED diagnosis) give a score from −3 to 11 that predicts a serious outcome in the next 30 days (death, arrhythmia, heart attack, serious structural heart disease, PE, aortic dissection, hemorrhage, or a procedure to treat these). FAINT is a separate, optional score for patients 60 and older: heart Failure, cardiac Arrhythmia, Initial abnormal ECG, elevated NT-proBNP, elevated hs-Troponin T. Score 0 = low risk.",
+      evidence: "CSRS: derived in 4,030 patients (CMAJ 2016) and validated prospectively in 3,819 patients at 9 Canadian EDs (JAMA Intern Med 2020; accuracy AUC 0.91). No very-low- or low-risk patient died or had a ventricular arrhythmia. It performs less well outside Canada (European and US studies). FAINT: derived in older adults at 11 US EDs (Probst 2020); not yet externally validated, and it requires troponin T, which local does not run. Strength: CSRS moderate–high; FAINT preliminary."
+    },
+    "ehmrg": {
+      decision: "Is this ED heart-failure patient low enough risk to go home, or does the patient need admission?",
+      what: "Emergency Heart failure Mortality Risk Grade (EHMRG): a formula using age, arrival by ambulance, blood pressure, heart rate, oxygen saturation, creatinine, potassium, troponin, active cancer and home metolazone. It predicts the chance of death within 7 days, in five risk groups.",
+      evidence: "Derived in about 12,500 ED heart-failure visits in Ontario (Lee 2012) and validated prospectively in 9 EDs (Lee 2019). In the COACH trial (NEJM 2023, 10 hospitals, 5,452 patients), an EHMRG-guided pathway — low-risk patients discharged with rapid clinic follow-up, high-risk admitted — reduced death or cardiovascular hospitalization at 30 days. Strength: high — one of the few ED scores tested in a trial of patient outcomes."
+    },
+    "cha2ds2-vasc": {
+      decision: "Should this patient with atrial fibrillation or flutter start an anticoagulant?",
+      what: "Adds points for Congestive heart failure, Hypertension, Age ≥ 75 (2), Diabetes, prior Stroke/TIA/thromboembolism (2), Vascular disease, Age 65–74 and Sex category (female). It estimates yearly stroke risk without anticoagulation. Men ≥ 2 or women ≥ 3: anticoagulation recommended; men 1 or women 2: consider it.",
+      evidence: "Derived in the Euro Heart Survey (Lip 2010) and validated in national cohorts of more than 90,000 patients; better than the older CHADS₂ score at finding truly low-risk patients. It is the basis of the 2023 ACC/AHA/ACCP/HRS recommendations. The 2024 European guideline drops the sex point (CHA₂DS₂-VA). Strength: high. It does not weigh bleeding risk; that is a separate judgment."
+    },
+    "perc": {
+      decision: "In a patient you already judge to be low risk for PE, can you stop the work-up without a D-dimer?",
+      what: "Pulmonary Embolism Rule-out Criteria: 8 items (age ≥ 50, heart rate ≥ 100, SpO₂ < 95%, unilateral leg swelling, hemoptysis, recent surgery or trauma, prior VTE, estrogen use). If your gestalt pretest probability is low (< 15%) and all 8 are absent, PE is ruled out with no testing. Any positive item: go to D-dimer.",
+      evidence: "Derived and validated in more than 8,000 US ED patients (Kline 2004 and 2008). The PROPER cluster-randomized trial (JAMA 2018, 1,916 patients, France) found PERC-based management non-inferior (3-month VTE 0.1%) with fewer CT scans. Strength: high — but only valid when the clinician's pretest probability is already low."
+    },
+    "wells-pe": {
+      decision: "How likely is PE — start with a D-dimer, or go straight to CT?",
+      what: "Seven weighted items (signs of DVT, PE the most likely diagnosis, heart rate > 100, immobilization or recent surgery, prior VTE, hemoptysis, cancer). Two-level reading: ≤ 4 = PE unlikely, get a D-dimer; > 4 = PE likely, go to imaging.",
+      evidence: "Derived and validated by Wells (2000–2001). The Christopher study (JAMA 2006, 3,306 patients) showed that 'PE unlikely' plus a normal D-dimer had a 3-month VTE rate of 0.5% without imaging. Strength: high. One item ('PE the most likely diagnosis') is subjective, so scores vary between clinicians."
+    },
+    "ddimer-age": {
+      decision: "Is the D-dimer negative enough to skip CT in this patient over 50?",
+      what: "For patients over 50 with a non-high pretest probability, the D-dimer cut-off rises with age (age × 10 ng/mL in FEU units, or age × 5 in DDU units, which local uses). A result below the adjusted cut-off rules out VTE without imaging.",
+      evidence: "The ADJUST-PE prospective study (JAMA 2014, 3,346 patients, 19 centers): in patients 75 and older, imaging could be avoided in 30% instead of 6%, with a 3-month VTE rate of 0.3%. Endorsed by ACEP (2018). The DDU version (age × 5) is converted from the FEU studies and has not been tested prospectively on its own. Strength: high for FEU; moderate for DDU."
+    },
+    "spesi": {
+      decision: "Confirmed PE: is this patient low risk enough for home treatment or early discharge?",
+      what: "Simplified Pulmonary Embolism Severity Index: 6 items (age > 80, cancer, chronic heart or lung disease, heart rate ≥ 110, systolic BP < 100, SpO₂ < 90%). Score 0 = low 30-day mortality, outpatient treatment can be considered. Score ≥ 1 = not low risk: check right-ventricle strain (echo or CT) and troponin to sort intermediate-low from intermediate-high risk. sPESI is NOT the tool for thrombolysis or catheter-directed therapy decisions; those depend on shock or hypotension (high-risk PE) and on RV strain plus troponin with clinical deterioration.",
+      evidence: "Derived in 995 patients (Jiménez 2010): 30-day mortality 1.0% at score 0 vs 10.9% at ≥ 1; validated in 7,106 patients in the RIETE registry (1.1% at score 0). The 2019 European guideline uses it (or the Hestia criteria) to define low-risk PE. Strength: high for predicting mortality; the decision to send home also needs social and follow-up factors."
+    },
+    "psi-cap": {
+      decision: "Two decisions for pneumonia: (1) PSI — treat at home or admit? (2) Only if admitting — ward or ICU?",
+      what: "Step 1, Pneumonia Severity Index (PSI, also called PORT): about 20 items (age, sex, nursing home, illnesses, exam, labs) give a class from I to V with 30-day mortality. Classes I–II usually outpatient, III brief observation or outpatient, IV–V admit. Step 2, ATS/IDSA severe CAP criteria: answer these only when admitting. One major criterion (vasopressors or mechanical ventilation) or 3 or more minor criteria = severe CAP; consider the ICU.",
+      evidence: "PSI: derived in 14,199 inpatients and validated in more than 40,000 patients (Fine, NEJM 1997). The 2019 ATS/IDSA guideline recommends PSI over CURB-65 for deciding outpatient treatment, combined with clinical judgment. Severe CAP criteria: from the 2007 ATS/IDSA guideline and endorsed again in 2019; moderately accurate in validation studies. Strength: high for PSI; moderate for the severe CAP criteria."
+    },
+    "gi-bleed": {
+      decision: "GI bleed: can this patient go home, or does the patient need admission (and how sick is the patient)?",
+      what: "Choose the source first. Upper: Glasgow-Blatchford Score (GBS) predicts the need for transfusion, endoscopic treatment or death; GBS 0–1 = outpatient management is reasonable. AIMS65 (albumin, INR, mental status, systolic BP, age ≥ 65) predicts in-hospital death; it is for triage, not discharge. Lower: Oakland score predicts safe discharge; ≤ 8 = early discharge can be considered.",
+      evidence: "GBS: derived in 1,748 patients (Blatchford 2000); in an international study of 3,012 patients (Stanley, BMJ 2017) it was the best score for predicting intervention or death. ACG 2021 suggests outpatient care for GBS 0–1. Oakland: derived and validated in UK audits (2017) and validated in 38,067 US patients (JAMA Netw Open 2020, accuracy AUC 0.87); ACG 2023 suggests it for discharge decisions. Strength: high for GBS; moderate for Oakland and AIMS65."
+    },
+    "ca-corrected": {
+      decision: "Is the total calcium misleading because the albumin is low?",
+      what: "Payne formula: corrected Ca = total Ca + 0.8 × (4.0 − albumin). It estimates what the total calcium would be with a normal albumin.",
+      evidence: "The formula dates from 1973. Large recent studies (Desgagnés, JAMA Netw Open 2025) show the corrected value matches the ionized calcium poorly — often no better than the uncorrected total. Strength: low. If the decision matters (symptoms, treatment, ICU patients), order an ionized calcium."
+    },
+    "osm-gap": {
+      decision: "Could there be an unmeasured osmole — a toxic alcohol such as methanol or ethylene glycol?",
+      what: "Osmolal gap = measured osmolality − calculated (2 × Na + glucose/18 + BUN/2.8 + ethanol/3.7). A gap well above about 10 suggests an unmeasured substance. A high osmolal gap with an anion gap acidosis supports toxic alcohol poisoning.",
+      evidence: "A physiology-based formula, not an outcome-validated score. The ethanol divisor of 3.7 comes from Purssell (2001). A normal gap does NOT rule out a toxic alcohol: the baseline gap varies widely between people, and late in poisoning the parent alcohol is already metabolized (Lynd 2008). Strength: useful screen; send specific levels when suspicion is high."
+    },
+    "anion-gap": {
+      decision: "Is there an anion gap acidosis, and is a second acid–base problem hiding behind it?",
+      what: "Anion gap = Na − (Cl + HCO₃), corrected upward for low albumin. The delta-delta compares the rise in the gap to the fall in bicarbonate to suggest a coexisting normal-gap acidosis or metabolic alkalosis. The panel lists the labs that explain a high gap (lactate, beta-hydroxybutyrate, BUN/creatinine, CK, ethanol, salicylate) and flags the ones that are high or missing.",
+      evidence: "Standard acid–base physiology (Kraut & Madias 2007). The albumin correction (about 2.5 per 1 g/dL) is from Figge 1998. The delta-delta ranges are rules of thumb (Wrenn 1990; Rastegar 2007) with wide normal variation; they suggest, they don't diagnose. Strength: established teaching tools, not outcome-validated scores."
+    },
+    "na-corrected": {
+      decision: "What will the sodium be once the glucose comes down — is there a true sodium problem?",
+      what: "High glucose pulls water out of cells and lowers the measured sodium. The corrected sodium adds 1.6 (Katz) or 2.4 (Hillier) mEq/L for every 100 mg/dL of glucose above 100.",
+      evidence: "Katz 1973 (theoretical, 1.6); Hillier 1999 (measured in volunteers with induced hyperglycemia, 2.4, more accurate above 400 mg/dL). Strength: physiology-based estimate; follow serial sodium levels during treatment."
+    },
+    "pecarn-fever": {
+      decision: "Which well-appearing febrile infant ≤ 60 days old is low risk for serious bacterial infection?",
+      what: "Low risk if all three are negative: urinalysis, absolute neutrophil count ≤ 4,090/µL and procalcitonin ≤ 0.5 ng/mL. Low-risk infants may avoid a lumbar puncture and, with reliable follow-up, admission. Under the AAP 2021 guideline, infants 21 days or younger still get a full work-up even when low risk.",
+      evidence: "Derived in 1,821 and validated in 1,734 infants in 26 PECARN EDs (Kuppermann, JAMA Pediatr 2019): sensitivity 97.7%, negative predictive value 99.6%. The AAP 2021 febrile infant guideline uses the same markers. Burstein (JAMA 2026) extended data for infants ≤ 28 days. Strength: high."
+    },
+    "pecarn-head": {
+      decision: "Does this child with minor head trauma need a head CT, observation, or neither?",
+      what: "Separate rules for children under 2 and 2 or older. With no risk factors, the risk of clinically important brain injury is very low and CT is not recommended. With certain intermediate-risk factors, observation vs CT is a shared decision; with high-risk factors (altered mental status, palpable skull fracture or signs of basilar fracture), CT is recommended.",
+      evidence: "Derived and validated in 42,412 children at 25 EDs (Kuppermann, Lancet 2009): negative predictive value 100% under age 2 and 99.95% at age 2 or older. External validation in 20,137 children in Australia and New Zealand (Babl, Lancet 2017) confirmed it. Strength: high."
+    },
+    "ct-head": {
+      decision: "Does this adult with minor head injury (LOC, amnesia or disorientation, GCS 13–15) need a head CT?",
+      what: "Five high-risk factors (GCS < 15 at 2 h, suspected open or depressed fracture, signs of basal skull fracture, vomiting ≥ 2, age ≥ 65) predict need for neurosurgery; two medium-risk factors (amnesia ≥ 30 min before impact, dangerous mechanism) predict brain injury on CT. Any factor = CT. The rule only applies to patients who had loss of consciousness, amnesia or disorientation, and it excludes anticoagulated patients.",
+      evidence: "Derived in 3,121 patients (Stiell, Lancet 2001) and validated prospectively in 1,822 patients with GCS 15 (JAMA 2005): 100% sensitive for neurosurgical intervention and more specific than the New Orleans Criteria. Strength: high within its population."
+    },
+    "c-spine": {
+      decision: "Does this alert, stable trauma patient need C-spine imaging, or can you clear the neck clinically?",
+      what: "Step 1: any high-risk factor (age ≥ 65, dangerous mechanism, paresthesias) → image. Step 2: if there is no low-risk factor that allows a safe range-of-motion test → image. Step 3: if the patient can actively rotate the neck 45° left and right → no imaging.",
+      evidence: "Derived in 8,924 patients (Stiell, JAMA 2001). In a head-to-head study of 8,283 patients (NEJM 2003) it was more sensitive than NEXUS (99.4% vs 90.7%) and more specific, with fewer x-rays. Strength: high within its population (alert, GCS 15, stable)."
+    }
+  };
+  for (const m of (root.ERCALC_MODULES || [])) if (ABOUT[m.id]) m.about = ABOUT[m.id];
+  root.ERCALC_ABOUT = ABOUT;
+  if (typeof module !== "undefined") module.exports = ABOUT;
 })(typeof globalThis !== "undefined" ? globalThis : this);
 </script>
 <script>/* Synthetic demo patients in FHIR R4 format. No real patient data. Times are relative to "now". */
@@ -2230,7 +2358,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
         h("span", { class: "t" }, "📋 Patient chart"), h("span", { class: "s" }, "What the app found, and calculators for this patient")),
       ...cats.map(c => h("div", { class: "cat" }, h("div", { class: "catname" }, c), ok.filter(m => m.category === c).map(btn))),
       off.length ? h("div", { class: "cat off" }, h("div", { class: "catname" }, "Not for this patient (" + off.length + ")"),
-        off.map(m => h("button", { class: "navbtn disabled", disabled: true, title: notFor(m), "data-id": m.id },
+        off.map(m => h("button", { class: "navbtn disabled" + (m.id === state.current ? " on" : ""), title: notFor(m) + " — tap to open anyway (for testing)", "data-id": m.id, onclick: () => openModule(m.id) },
           h("span", { class: "t" }, m.title), h("span", { class: "s" }, notFor(m))))) : null,
       h("label", { class: "showall" }, h("input", { type: "checkbox", checked: state.showAll, onchange: e => { state.showAll = e.target.checked; renderNav(); } }),
         " Show all calculators (override age limits)")
@@ -2259,8 +2387,9 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
         h("ul", { class: "det" }, h("li", {}, "Age: " + (ctx.age != null ? ctx.age + " y" + (ctx.ageDays != null && ctx.ageDays < 730 ? " (" + ctx.ageDays + " days)" : "") : "not in chart")),
           h("li", {}, "Biological sex: " + (ctx.sex || "unknown") + " — " + sexSrc))),
       h("section", { class: "card" }, h("h3", {}, "Calculators for this patient (" + fit.length + ")"),
-        h("div", { class: "modgrid" }, fit.map(m => h("button", { class: "modbtn", onclick: () => openModule(m.id) }, h("strong", {}, m.title), h("span", {}, m.subtitle)))),
-        unfit.length ? h("div", { class: "unfit" }, "Not for this patient: " + unfit.map(m => m.title + " (" + notFor(m) + ")").join(" · ")) : null),
+        h("div", { class: "modgrid" }, fit.map(m => h("button", { class: "modbtn", onclick: () => openModule(m.id) }, h("strong", {}, m.title), h("span", {}, m.about ? m.about.decision : m.subtitle)))),
+        unfit.length ? h("div", { class: "unfit" }, h("p", { class: "small" }, "Not for this patient (greyed; tap to open anyway for testing):"),
+          h("div", { class: "modgrid" }, unfit.map(m => h("button", { class: "modbtn off", title: notFor(m), onclick: () => openModule(m.id) }, h("strong", {}, m.title), h("span", {}, notFor(m)))))) : null),
       h("section", { class: "card" }, h("h3", {}, "Vital signs"), table(S.vitals)),
       h("section", { class: "card" }, h("h3", {}, "Labs and ECG found (" + foundLabs.length + ")"), foundLabs.length ? table(foundLabs) : h("p", {}, "No mapped lab results in the look-back window."),
         h("details", {}, h("summary", {}, "Labs the calculators can use but not found in the chart (" + missingLabs.length + ")"), h("p", { class: "small" }, missingLabs.map(r => r.label).join(" · ")))),
@@ -2293,10 +2422,14 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
 
     main.replaceChildren(
       h("h1", {}, m.title), h("p", { class: "subtitle" }, m.subtitle),
+      ...(m.about ? [h("p", { class: "decision" }, h("b", {}, "Answers: "), m.about.decision, " ", h("a", { href: "#about", onclick: e => { e.preventDefault(); const a = $("#about"); if (a) { a.open = true; a.scrollIntoView({ behavior: "smooth" }); } } }, "ⓘ What it's for & evidence"))] : []),
+      ...(notFor(m) ? [h("p", { class: "notfor" }, "⚠ Not for this patient (" + notFor(m) + "). Opened for testing — change the age below to try it.")] : []),
       resultCard(m, result, vals),
       h("form", { class: "inputs", onsubmit: e => e.preventDefault() },
         groups.filter(g => g.items.some(inp => shown(inp, vals))).map(g => h("fieldset", {}, g.name ? h("legend", {}, g.name) : null,
           g.items.filter(inp => shown(inp, vals)).map(inp => inputRow(m, inp, vals[inp.key]))))),
+      ...(m.about ? [h("details", { class: "notes about", id: "about", open: true }, h("summary", {}, "What it's for and the evidence"),
+        h("p", {}, h("b", {}, "What it does: "), m.about.what), h("p", {}, h("b", {}, "Evidence behind it: "), m.about.evidence))] : []),
       ...(m.guide ? [h("details", { class: "notes guide", open: true }, h("summary", {}, m.guide.title), h("ul", {}, m.guide.items.map(c => h("li", {}, c))))] : []),
       h("details", { class: "notes", open: true }, h("summary", {}, "Use with care"), h("ul", {}, (m.caveats || []).map(c => h("li", {}, c)))),
       h("details", { class: "notes" }, h("summary", {}, "References"), h("ol", {}, (m.references || []).map(r =>
