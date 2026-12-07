@@ -1417,8 +1417,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     { key: "inr", label: "INR (AIMS65: > 1.5)", type: "number", unit: "", dp: 1, auto: { kind: "lab", key: "INR" }, group: "AIMS65 (mortality)", showIf: up },
     { key: "ams", label: "Altered mental status", type: "bool", group: "AIMS65 (mortality)", showIf: up },
     { key: "prevLgib", label: "Previous admission for lower GI bleeding (+1)", type: "bool", group: "Oakland", showIf: low },
-    { key: "dre", label: "Blood on digital rectal exam (+1)", type: "bool", group: "Oakland", showIf: low,
-      hint: "Visible blood on the glove (red, maroon or clots). A hemoccult-positive smear alone does not count: the Oakland paper scored blood seen on exam, and every patient in it already had visible bleeding." }
+    { key: "dre", label: "Visible blood on digital rectal exam (+1)", type: "bool", group: "Oakland", showIf: low,
+      hint: "Do not count a positive hemoccult without gross (visible) blood. Count only blood you can see on the glove: red, maroon or clots." }
   ];
 
   function compute(v) {
