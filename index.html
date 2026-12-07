@@ -29,7 +29,14 @@ main { padding: 12px 18px 30px; max-width: 900px; }
 h1 { font-size: 20px; margin: 4px 0 0; } .subtitle { margin: 2px 0 10px; color: var(--muted); }
 .result { border-radius:10px; padding:10px 14px; margin-bottom:12px; border:1px solid var(--line); position: sticky; top: 52px; z-index: 3; }
 .result .big { font-size: 22px; font-weight: 800; } .result .cat { font-weight:700; } .result p { margin: 4px 0; }
-.result .det { margin: 4px 0; padding-left: 18px; font-size: 13px; } .row .warn { color:#9a3412; background:#fff7ed; border:1px solid #fdba74; border-radius:6px; padding:3px 8px; margin-top:4px; font-size:13px; } .result .sec h4 { margin: 10px 0 2px; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; } .result .missing { font-style: italic; }
+.result .det { margin: 4px 0; padding-left: 18px; font-size: 13px; } .row .warn { color:#9a3412; background:#fff7ed; border:1px solid #fdba74; border-radius:6px; padding:3px 8px; margin-top:4px; font-size:13px; } .navbtn.disabled { opacity:.45; cursor:not-allowed; } .navbtn.disabled:hover { background:none; } .cat.off .catname { color:#a33; }
+.chartbtn { border:1px solid var(--line); margin-bottom:6px; } .showall { display:block; font-size:12px; color:var(--muted); margin:12px 4px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 14px; margin:10px 0; } .card h3 { margin:2px 0 8px; font-size:15px; }
+table.chart { width:100%; border-collapse:collapse; font-size:13px; } table.chart th, table.chart td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); } table.chart tr.missing td { color:var(--muted); }
+.tag { font-size:11.5px; padding:1px 7px; border-radius:10px; white-space:nowrap; } .tag.ok { background:#e2f4e8; color:#17653a; } .tag.old { background:#fff1d6; color:#8a5a00; } .tag.none { background:#eee; color:#666; } .tag.warn { background:#fde2e0; color:#a12; }
+.modgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:8px; } .modbtn { text-align:left; border:1px solid var(--line); background:#f7faff; border-radius:8px; padding:8px 10px; cursor:pointer; font:inherit; } .modbtn:hover { background:#e7f0fb; } .modbtn strong { display:block; } .modbtn span { display:block; font-size:12px; color:var(--muted); }
+.unfit { font-size:12px; color:var(--muted); margin-top:8px; } .small { font-size:12px; color:var(--muted); }
+.result .sec h4 { margin: 10px 0 2px; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; } .result .missing { font-style: italic; }
 .lvl-low { background:var(--lowbg); border-color:#a9d8bb; } .lvl-low .big, .lvl-low .cat { color:var(--low); }
 .lvl-mod { background:var(--modbg); border-color:#efd29a; } .lvl-mod .big, .lvl-mod .cat { color:var(--mod); }
 .lvl-high { background:var(--highbg); border-color:#f1b7b0; } .lvl-high .big, .lvl-high .cat { color:var(--high); }
@@ -511,10 +518,40 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     return { sex: null, source: "Biological sex not in chart; clinician must answer" };
   }
 
+  function fmtHours(h) { return h >= 24 * 365 ? Math.round(h / (24 * 365)) + " years" : h >= 48 ? Math.round(h / 24) + " days" : h + " h"; }
+  // What every mapped item found (or didn't), for the chart view.
+  function chartSummary(ctx) {
+    const used = new Set();
+    const row = (key, def, r, kind) => {
+      if (r) for (const a of (r.all || [])) used.add(a.name);
+      return { key, label: def.label, kind, found: !!r, value: r ? r.value : null, raw: r ? (r.comparator || "") + r.raw + (r.rawUnit ? " " + r.rawUnit : "") : null,
+        unit: def.unit, ago: r && r.ageMs != null ? fmtAgo(r.ageMs) : null, stale: r ? r.stale : null, window: def.windowHours,
+        problem: r ? r.unitProblem : null, byName: r ? / matched by name/.test(r.source) : false };
+    };
+    const vitals = Object.entries(C.VITALS).map(([k, d]) => row(k, d, ctx.vitals[k], "vital"));
+    const labs = Object.entries(C.LABS).map(([k, d]) => row(k, d, ctx.labs[k], "lab"));
+    for (const e of ctx.raw.entries) if (matchesAny(e.code)) used.add(e.name);
+    const unused = {};
+    for (const e of ctx.raw.entries) if (e.name && !used.has(e.name)) unused[e.name] = (unused[e.name] || 0) + 1;
+    const conds = ctx.raw.conditions.filter(c => c && c.resourceType === "Condition").map(c => ({
+      name: ccText(c.code) || "condition", cat: conditionCategory(c),
+      status: ((c.clinicalStatus || {}).coding || [{}])[0].code || "", icd: icdCodes(c.code).join(", ") }));
+    const meds = ctx.raw.meds.filter(m => m && m.resourceType === "MedicationRequest").map(m => ({
+      name: ccText(m.medicationCodeableConcept) || (m.medicationReference && m.medicationReference.display) || "medication", status: m.status || "" }));
+    const matchedConds = Object.entries(C.CONDITIONS).filter(([k]) => ctx.conditions[k] && ctx.conditions[k].found).map(([k, d]) => ({ label: d.label || k, source: ctx.conditions[k].source }));
+    const matchedMeds = Object.entries(C.MEDS).filter(([k]) => ctx.meds[k] && ctx.meds[k].found).map(([k, d]) => ({ label: d.label || k, source: ctx.meds[k].source }));
+    return { vitals, labs, unused, conds, meds, matchedConds, matchedMeds };
+  }
+  function matchesAny(code) {
+    for (const d of [...Object.values(C.LABS), ...Object.values(C.VITALS), ...Object.values(C.QUAL || {})]) if (matchesDef(code, d)) return true;
+    return false;
+  }
+
   function buildContext(data, now) {
     now = now || Date.now();
     const entries = flatten(data.observations);
-    const ctx = { now, labs: {}, vitals: {}, conditions: {}, meds: {}, patient: data.patient || null };
+    const ctx = { now, labs: {}, vitals: {}, conditions: {}, meds: {}, patient: data.patient || null,
+      raw: { entries, conditions: data.conditions || [], meds: data.meds || [] } };
     for (const [k, def] of Object.entries(C.LABS)) ctx.labs[k] = latest(entries, def, now, "Lab");
     for (const [k, def] of Object.entries(C.VITALS)) ctx.vitals[k] = latest(entries, def, now, "Vitals");
     for (const [k, def] of Object.entries(C.CONDITIONS)) ctx.conditions[k] = findCondition(data.conditions, def);
@@ -558,7 +595,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     if (a.kind === "ageDays") return { value: ctx.ageDays, source: ctx.ageDays != null ? "Chart: DOB " + ctx.patient.birthDate + " → " + ctx.ageDays + " days" : null };
     if (a.kind === "lab" || a.kind === "vital") {
       const r = (a.kind === "lab" ? ctx.labs : ctx.vitals)[a.key];
-      if (!r) return { value: null };
+      const def = (a.kind === "lab" ? C.LABS : C.VITALS)[a.key];
+      if (!r) return { value: null, source: "Not in chart: no " + def.label + " result" + (ctx.fetchHours ? " in the last " + fmtHours(a.kind === "lab" ? ctx.fetchHours.lab : ctx.fetchHours.vital) : "") + " — enter it" };
       if (r.unitProblem) return { value: null, source: r.source, problem: r.unitProblem };
       if (r.stale) return { value: null, source: r.source, stale: true, problem: "Older than " + (a.kind === "lab" ? C.LABS[a.key] : C.VITALS[a.key]).windowHours + " h — not auto-filled" };
       let v = r.value;
@@ -610,7 +648,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     return { value: null };
   }
 
-  const api = { biologicalSex, latestQual, ageYears, flatten, latest, findCondition, findMed, buildContext, autoValue, round, fmtAgo, normUnit, convert, parseValue };
+  const api = { chartSummary, biologicalSex, latestQual, ageYears, flatten, latest, findCondition, findMed, buildContext, autoValue, round, fmtAgo, normUnit, convert, parseValue };
   root.ERCALC_ENGINE = api;
   if (typeof module !== "undefined") module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
@@ -916,7 +954,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
 
   const inputs = [
     { key: "age", label: "Age", type: "number", unit: "years", auto: { kind: "age" }, required: true },
-    { key: "female", label: "Female sex (+1)", type: "bool", required: true, auto: { kind: "sexFemale" }, hint: "Taken from the chart's legal sex; correct if needed." },
+    { key: "female", label: "Female sex (+1)", type: "bool", required: true, auto: { kind: "sexFemale" }, hint: "From the chart's birth sex (legal sex only if birth sex isn't sent); correct if needed. \"No\" means male." },
     { key: "chf", label: "Congestive heart failure (+1)", type: "bool", required: true, auto: { kind: "condition", key: "CHF" } },
     { key: "htn", label: "Hypertension (+1)", type: "bool", required: true, auto: { kind: "condition", key: "HTN" } },
     { key: "stroke", label: "Prior stroke, TIA or thromboembolism (+2)", type: "bool", required: true, auto: { kind: "condition", key: "STROKE_TE" } },
@@ -1998,8 +2036,21 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   const $ = s => document.querySelector(s);
 
   const state = {
-    mode: "demo", ctx: null, requests: [], current: null, values: {}, patientLabel: "", demoIndex: 0, filter: ""
+    mode: "demo", ctx: null, requests: [], current: "chart", values: {}, patientLabel: "", demoIndex: 0, filter: "", showAll: false
   };
+
+  // ---------- which calculators fit this patient (by age) ----------
+  // A calculator outside its population is greyed out and can't be opened unless "Show all" is ticked.
+  const APPLIES = {
+    "pecarn-fever": c => c.ageDays == null || c.ageDays <= 60 ? null : "Infants ≤ 60 days only",
+    "pecarn-head": c => c.age == null || c.age < 18 ? null : "Children < 18 only",
+    "ct-head": c => c.age == null || c.age >= 16 ? null : "Age ≥ 16 only (use PECARN)",
+    "c-spine": c => c.age == null || c.age >= 16 ? null : "Age ≥ 16 only",
+    "syncope": c => c.age == null || c.age >= 16 ? null : "Age ≥ 16 only"
+  };
+  const ADULT = ["heart", "ehmrg", "cha2ds2-vasc", "perc", "wells-pe", "ddimer-age", "spesi", "psi-cap", "gi-bleed"];
+  for (const id of ADULT) APPLIES[id] = c => c.age == null || c.age >= 18 ? null : "Adults (≥ 18) only";
+  function notFor(m) { const f = APPLIES[m.id]; return f && state.ctx ? f(state.ctx) : null; }
 
   // ---------- launch ----------
   const params = new URLSearchParams(location.search);
@@ -2076,7 +2127,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     state.ctx = E.buildContext(data, Date.now());
     state.patientLabel = patientBanner(patient);
     const tr = client.state && client.state.tokenResponse;
-    const wanted = (tr && (tr.module || tr.calculator)) || location.hash.slice(1);
+    state.ctx.fetchHours = { lab: C.labFetchHours, vital: C.vitalFetchHours };
+    const wanted = (tr && (tr.module || tr.calculator)) || location.hash.slice(1) || "chart";
     render(wanted);
   }
 
@@ -2095,8 +2147,10 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       { label: "Observation.Search (BMI)", url: "Observation?patient={id}&code=http://loinc.org|39156-5", ok: true, n: 0, demo: true }
     ];
     state.ctx = E.buildContext({ patient: d.patient, observations: d.observations, conditions: d.conditions, meds: d.meds }, Date.now());
+    state.ctx.fetchHours = { lab: C.labFetchHours, vital: C.vitalFetchHours };
     state.patientLabel = patientBanner(d.patient);
-    render(location.hash.slice(1) || state.current);
+    history.replaceState(null, "", "#chart");
+    render("chart"); // a new patient always opens on the chart view
   }
 
   function patientBanner(p) {
@@ -2136,7 +2190,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   function render(wantedId) {
     const app = $("#app");
     app.className = "";
-    if (!MODULES.find(m => m.id === wantedId)) wantedId = state.current || MODULES[0].id;
+    const wm = MODULES.find(m => m.id === wantedId);
+    if (!wm || (notFor(wm) && !state.showAll)) wantedId = "chart";
     state.current = wantedId;
 
     const header = h("header", {},
@@ -2158,17 +2213,68 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
 
     app.replaceChildren(header, h("div", { class: "body" }, nav, main), dataPanel(), footer);
     renderNav();
-    renderModule();
+    renderMain();
   }
+  function renderMain() { if (state.current === "chart") renderChart(); else renderModule(); }
+  function openModule(id) { state.current = id; history.replaceState(null, "", "#" + id); renderNav(); renderMain(); const mm = $("#main"); if (mm) mm.scrollTop = 0; window.scrollTo(0, 0); }
 
   function renderNav() {
     const f = state.filter.trim().toLowerCase();
     const list = MODULES.filter(m => !f || [m.title, m.subtitle, m.category, ...(m.synonyms || [])].join(" ").toLowerCase().includes(f));
-    const cats = [...new Set(list.map(m => m.category))];
-    $("#navList").replaceChildren(...cats.map(c => h("div", { class: "cat" }, h("div", { class: "catname" }, c),
-      list.filter(m => m.category === c).map(m => h("button", { class: "navbtn" + (m.id === state.current ? " on" : ""), "data-id": m.id,
-        onclick: () => { state.current = m.id; history.replaceState(null, "", "#" + m.id); renderNav(); renderModule(); } },
-        h("span", { class: "t" }, m.title), h("span", { class: "s" }, m.subtitle))))));
+    const ok = list.filter(m => !notFor(m) || state.showAll), off = list.filter(m => notFor(m) && !state.showAll);
+    const cats = [...new Set(ok.map(m => m.category))];
+    const btn = m => h("button", { class: "navbtn" + (m.id === state.current ? " on" : ""), "data-id": m.id, onclick: () => openModule(m.id) },
+      h("span", { class: "t" }, m.title), h("span", { class: "s" }, notFor(m) ? "⚠ " + notFor(m) : m.subtitle));
+    $("#navList").replaceChildren(
+      h("button", { class: "navbtn chartbtn" + (state.current === "chart" ? " on" : ""), "data-id": "chart", onclick: () => openModule("chart") },
+        h("span", { class: "t" }, "📋 Patient chart"), h("span", { class: "s" }, "What the app found, and calculators for this patient")),
+      ...cats.map(c => h("div", { class: "cat" }, h("div", { class: "catname" }, c), ok.filter(m => m.category === c).map(btn))),
+      off.length ? h("div", { class: "cat off" }, h("div", { class: "catname" }, "Not for this patient (" + off.length + ")"),
+        off.map(m => h("button", { class: "navbtn disabled", disabled: true, title: notFor(m), "data-id": m.id },
+          h("span", { class: "t" }, m.title), h("span", { class: "s" }, notFor(m))))) : null,
+      h("label", { class: "showall" }, h("input", { type: "checkbox", checked: state.showAll, onchange: e => { state.showAll = e.target.checked; renderNav(); } }),
+        " Show all calculators (override age limits)")
+    );
+  }
+
+  // ---------- chart view: everything the app found, before any calculator ----------
+  function renderChart() {
+    const ctx = state.ctx, S = E.chartSummary(ctx), main = $("#main");
+    const fit = MODULES.filter(m => !notFor(m)), unfit = MODULES.filter(m => notFor(m));
+    const status = r => !r.found ? h("span", { class: "tag none" }, "Not in chart")
+      : r.problem ? h("span", { class: "tag warn" }, "Unit not recognized")
+      : r.stale ? h("span", { class: "tag old" }, "Too old — not used (> " + (r.window >= 48 ? Math.round(r.window / 24) + " d" : r.window + " h") + ")")
+      : h("span", { class: "tag ok" }, "Used" + (r.byName ? " (matched by name)" : ""));
+    const table = rows => h("table", { class: "chart" }, h("thead", {}, h("tr", {}, h("th", {}, "Item"), h("th", {}, "Latest value"), h("th", {}, "When"), h("th", {}, "Status"))),
+      h("tbody", {}, rows.map(r => h("tr", { class: r.found ? "" : "missing" }, h("td", {}, r.label), h("td", {}, r.found ? r.raw : "—"), h("td", {}, r.ago || "—"), h("td", {}, status(r))))));
+    const foundLabs = S.labs.filter(r => r.found), missingLabs = S.labs.filter(r => !r.found);
+    const unused = Object.entries(S.unused).sort((a, b) => b[1] - a[1]);
+    const sexSrc = ctx.sexSource || "not in chart";
+    const win = "Look-back: vitals " + (ctx.fetchHours ? ctx.fetchHours.vital : C.vitalFetchHours) + " h, labs " + (ctx.fetchHours ? ctx.fetchHours.lab : C.labFetchHours) + " h. "
+      + "A value is used only if it is recent enough for that item (vitals 12 h; most labs 24–72 h).";
+    main.replaceChildren(
+      h("h1", {}, "Patient chart"),
+      h("div", { class: "subtitle" }, "What the app read from the EHR for this patient. Pick a calculator below; greyed ones don't fit this patient."),
+      h("section", { class: "card" }, h("h3", {}, "Patient"),
+        h("ul", { class: "det" }, h("li", {}, "Age: " + (ctx.age != null ? ctx.age + " y" + (ctx.ageDays != null && ctx.ageDays < 730 ? " (" + ctx.ageDays + " days)" : "") : "not in chart")),
+          h("li", {}, "Biological sex: " + (ctx.sex || "unknown") + " — " + sexSrc))),
+      h("section", { class: "card" }, h("h3", {}, "Calculators for this patient (" + fit.length + ")"),
+        h("div", { class: "modgrid" }, fit.map(m => h("button", { class: "modbtn", onclick: () => openModule(m.id) }, h("strong", {}, m.title), h("span", {}, m.subtitle)))),
+        unfit.length ? h("div", { class: "unfit" }, "Not for this patient: " + unfit.map(m => m.title + " (" + notFor(m) + ")").join(" · ")) : null),
+      h("section", { class: "card" }, h("h3", {}, "Vital signs"), table(S.vitals)),
+      h("section", { class: "card" }, h("h3", {}, "Labs and ECG found (" + foundLabs.length + ")"), foundLabs.length ? table(foundLabs) : h("p", {}, "No mapped lab results in the look-back window."),
+        h("details", {}, h("summary", {}, "Labs the calculators can use but not found in the chart (" + missingLabs.length + ")"), h("p", { class: "small" }, missingLabs.map(r => r.label).join(" · ")))),
+      h("section", { class: "card" }, h("h3", {}, "Problem list and medical history (" + S.conds.length + " entries)"),
+        S.matchedConds.length ? h("p", {}, h("b", {}, "Recognized by the calculators: "), S.matchedConds.map(c => c.label).join(" · ")) : h("p", {}, "No entries matched a calculator risk factor."),
+        h("details", {}, h("summary", {}, "All entries"), h("ul", { class: "det" }, S.conds.map(c => h("li", {}, c.name + (c.icd ? " (" + c.icd + ")" : "") + " · " + c.cat + (c.status ? " · " + c.status : "")))))),
+      h("section", { class: "card" }, h("h3", {}, "Active medications (" + S.meds.length + ")"),
+        S.matchedMeds.length ? h("p", {}, h("b", {}, "Recognized: "), S.matchedMeds.map(c => c.label).join(" · ")) : h("p", {}, "None matched (anticoagulant, estrogen, metolazone)."),
+        h("details", {}, h("summary", {}, "All active medications"), h("ul", { class: "det" }, S.meds.map(m => h("li", {}, m.name))))),
+      h("section", { class: "card" }, h("h3", {}, "Other results the app received but doesn't use (" + unused.length + ")"),
+        h("p", { class: "small" }, "If a value you expect is listed here, it is in the chart under a name or code the app doesn't recognize yet. Tell Claude the name."),
+        h("details", {}, h("summary", {}, "Show"), h("p", { class: "small" }, unused.map(([n, k]) => n + (k > 1 ? " ×" + k : "")).join(" · ") || "None"))),
+      h("p", { class: "small" }, win + (state.sandbox ? " SANDBOX COPY: old synthetic results are allowed." : ""))
+    );
   }
 
   function renderModule() {
@@ -2207,7 +2313,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     x.origin = value == null ? null : (same && x.auto != null ? x.autoOrigin : "clinician");
     // keep focus position for number inputs
     const active = document.activeElement && document.activeElement.id;
-    renderModule();
+    renderMain();
     if (active) { const el = document.getElementById(active); if (el) { el.focus(); if (el.setSelectionRange && el.type === "text") { const l = el.value.length; el.setSelectionRange(l, l); } } }
   }
 
