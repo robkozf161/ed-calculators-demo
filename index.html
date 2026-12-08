@@ -973,7 +973,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
 })(typeof globalThis !== "undefined" ? globalThis : this);
 
 /* ---- ehmrg.js ---- */
-/* Emergency Heart failure Mortality Risk Grade (EHMRG7) — 7-day mortality in ED acute heart failure. */
+/* Emergency Heart Failure Mortality Risk Grade (EHMRG7) — 7-day mortality in ED acute heart failure. */
 (function (root) {
   const U = root.ERCALC_UTIL || require("./_util.js");
 
@@ -995,7 +995,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     { max: 17.9, level: "mod", label: "Group 3: intermediate risk (−15.8 to 17.9)", d7: "0.6%" },
     { max: 56.5, level: "high", label: "Group 4: high risk (18.0 to 56.5)", d7: "1.9%" },
     { max: 89.3, level: "high", label: "Group 5a: very high risk (56.6 to 89.3)", d7: "3.9% for groups 5a and 5b combined" },
-    { max: 1e9, level: "high", label: "Group 5b: very high risk (≥ 89.4)", d7: "3.9% for groups 5a and 5b combined; 8.5% for group 5b in the derivation cohort" }
+    { max: 1e9, level: "high", label: "Group 5b: very high risk (≥ 89.4)", d7: "3.9% for groups 5a and 5b combined; 8.2% for group 5b in the 2012 derivation cohort" }
   ];
 
   const inputs = [
@@ -1028,7 +1028,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   }
 
   const M = U.register({
-    id: "ehmrg", title: "Acute Heart Failure (EHMRG)", subtitle: "7-day mortality risk in ED heart failure", category: "Cardiac",
+    id: "ehmrg", title: "Acute Heart Failure: EHMRG (Emergency Heart Failure Mortality Risk Grade)", subtitle: "7-day mortality risk in ED heart failure", category: "Cardiac",
     synonyms: ["heart failure", "chf", "ahf", "ehmrg", "ottawa heart failure"], inputs, compute, exportsForTest: { ehmrg, kPoints },
     evidence: "Lee, Ann Intern Med 2012 (derivation); Lee, Circulation 2019 (validation, 7-day mortality 0/0/0.6/1.9/3.9%); COACH, NEJM 2023 (impact trial).",
     caveats: [
@@ -1337,7 +1337,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   }
 
   const M = U.register({
-    id: "spesi", title: "sPESI (PE: home or admit?)", subtitle: "Confirmed PE — low risk for outpatient treatment? Not a thrombolysis tool", category: "PE / VTE",
+    id: "spesi", title: "sPESI (simplified Pulmonary Embolism Severity Index): PE home or admit?", subtitle: "Confirmed PE — low risk for outpatient treatment? Not a thrombolysis tool", category: "PE / VTE",
     synonyms: ["pesi", "pulmonary embolism", "outpatient pe", "pe severity"], inputs, compute,
     evidence: "Jiménez, Arch Intern Med 2010 (30-day mortality 1.0% vs 10.9%; 1.1% in RIETE, n=7,106); ESC 2019 PE guideline.",
     caveats: ["For patients with CONFIRMED PE only.",
@@ -1443,7 +1443,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   }
 
   const M = U.register({
-    id: "psi-cap", title: "Pneumonia: PSI (home vs admit) + Severe CAP (ward vs ICU)", subtitle: "Two decisions: Step 1 PSI for everyone; Step 2 severe CAP only if admitting", category: "Infection",
+    id: "psi-cap", title: "Pneumonia: PSI (Pneumonia Severity Index; home vs admit) + Severe CAP (ward vs ICU)", subtitle: "Two decisions: Step 1 PSI for everyone; Step 2 severe CAP only if admitting", category: "Infection",
     synonyms: ["pneumonia", "cap", "psi", "port", "curb", "curb-65", "pneumonia severity"], inputs, compute, exportsForTest: { psiPoints, classOne, severeCap },
     evidence: "Fine, NEJM 1997 (PSI/PORT); ATS/IDSA CAP guideline, Metlay, AJRCCM 2019 (PSI preferred over CURB-65; severe CAP criteria).",
     caveats: ["30-day mortality by class (Fine 1997, verified 12/2026): I 0.1%, II 0.6%, III 0.9%, IV 9.5%, V 26.7%. Class mortality did not differ across the derivation and two validation cohorts.",
@@ -1688,8 +1688,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       else if (etoh > 0) out.push("Ethanol " + etoh + " mg/dL: present. Ethanol itself does not raise the anion gap; think alcoholic ketoacidosis (check BHB) and co-ingestions. Use the Osmolal Gap calculator to look for toxic alcohols.");
       else out.push("Ethanol: not detected. If the anion gap is unexplained, check the osmolal gap for methanol or ethylene glycol.");
       if (ck == null) out.push("CK: not resulted. Consider ordering if there was a down time, seizure, trauma or a stimulant ingestion (rhabdomyolysis).");
-      else if (ck >= AGT.ckMarked) out.push("CK " + ck + " U/L: MARKEDLY ELEVATED. Rhabdomyolysis; released organic acids and phosphate can add to the gap, and AKI risk is higher.");
-      else if (ck >= AGT.ckRhabdo) out.push("CK " + ck + " U/L: elevated, consistent with rhabdomyolysis. May contribute.");
+      else if (ck >= AGT.ckMarked) out.push("CK " + ck + " U/L: SEVERE rhabdomyolysis range (> 5,000). Released organic acids and phosphate can add to the gap. AKI risk is traditionally higher, but CK alone predicts AKI poorly (risk usually low below 15,000–20,000 unless sepsis, dehydration or acidosis); consider the McMahon score.");
+      else if (ck >= AGT.ckRhabdo) out.push("CK " + ck + " U/L: consistent with rhabdomyolysis (> 1,000 U/L or > 5× ULN). May contribute.");
       else out.push("CK " + ck + " U/L: not in the rhabdomyolysis range.");
       if (asa == null) out.push("Salicylate: not resulted. Consider ordering for any unexplained high anion gap, especially with tachypnea, tinnitus, or a mixed respiratory alkalosis + metabolic acidosis.");
       else if (asa >= AGT.asaDialSugImpaired) out.push("Salicylate " + asa + " mg/dL: SEVERE — EXTRIP DIALYSIS RANGE. EXTRIP 2015: dialysis recommended > 100 (normal kidney function) or > 90 (impaired); suggested > 90 (normal) or > 80 (impaired). Also dialyze for altered mental status, ARDS needing oxygen, failing standard therapy, or pH ≤ 7.20, at any level. Call nephrology and poison control now; continue bicarbonate.");
@@ -1754,10 +1754,10 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
         "Corrected bicarbonate = measured bicarbonate + ΔAG: roughly what the bicarbonate would be if the gap acid were removed.",
         "Lactic acidosis often runs a ratio near 1.6, and DKA nearer 1 (ketones are lost in the urine), so a modestly positive delta-delta can still be a single process. The ratio varies a lot in individual patients (Rastegar 2007): a value other than 1 is not proof of a mixed disorder. Confirm with a blood gas."
       ] },
-      evidence: "Kraut & Madias, CJASN 2007; Figge, Crit Care Med 1998 (+2.5 per g/dL albumin); Rastegar, JASN 2007 and Wrenn, Ann Emerg Med 1990 (delta ratio / delta gap); Abramowitz, Kidney Int 2012 (CKD and the gap); ADA/EASD 2024 (BHB ≥ 3.0); EXTRIP, Ann Emerg Med 2015 (salicylate). CK cutoffs are teaching conventions.",
+      evidence: "Kraut & Madias, CJASN 2007; Figge, Crit Care Med 1998 (+2.5 per g/dL albumin); Rastegar, JASN 2007 and Wrenn, Ann Emerg Med 1990 (delta ratio / delta gap); Abramowitz, Kidney Int 2012 (CKD and the gap); ADA/EASD 2024 (BHB ≥ 3.0); EXTRIP, Ann Emerg Med 2015 (salicylate). Stahl, J Neurol 2020 and AAST 2021 (CK > 1,000 / > 5× ULN; severe > 5,000); Bosch, NEJM 2009 (AKI risk).",
       caveats: ["the local main hospital anion gap reference range is 5–13 mmol/L: above 13 is flagged as elevated, and the midpoint (9) is the normal gap used for the delta-delta.",
         "Interpret with a blood gas: the delta-delta assumes a primary metabolic acidosis and a normal bicarbonate of 24.",
-        "Consider-panel cutoffs (kidney failure judged by eGFR < 20 (Abramowitz 2012; no validated BUN cutoff), lactate > 2.2 (local limit) / ≥ 4, BHB > 0.5 / > 1.0 / ≥ 3.0 (ADA 2024), salicylate > 30 / EXTRIP 80–100) are from the literature; CK ≥ 1,000 / ≥ 5,000 is a teaching convention."],
+        "Consider-panel cutoffs (kidney failure judged by eGFR < 20 (Abramowitz 2012; no validated BUN cutoff), lactate > 2.2 (local limit) / ≥ 4, BHB > 0.5 / > 1.0 / ≥ 3.0 (ADA 2024), salicylate > 30 / EXTRIP 80–100, CK > 1,000 rhabdomyolysis / > 5,000 severe (Stahl 2020; AAST 2021; CK predicts AKI poorly, Bosch 2009) are from the literature."],
       references: [
         U.ref("Kraut JA, Madias NE. Serum anion gap: its uses and limitations in clinical medicine. Clin J Am Soc Nephrol. 2007;2(1):162-174.", "Serum anion gap: its uses and limitations in clinical medicine"),
         U.ref("Figge J, Jabor A, Kazda A, Fencl V. Anion gap and hypoalbuminemia. Crit Care Med. 1998;26(11):1807-1810.", "Anion gap and hypoalbuminemia Figge"),
@@ -2031,7 +2031,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     },
     "ehmrg": {
       decision: "Is this ED heart-failure patient low enough risk to go home, or does the patient need admission?",
-      what: "Emergency Heart failure Mortality Risk Grade (EHMRG): a formula using age, arrival by ambulance, blood pressure, heart rate, oxygen saturation, creatinine, potassium, troponin, active cancer and home metolazone. It predicts the chance of death within 7 days, in five risk groups.",
+      what: "Emergency Heart Failure Mortality Risk Grade (EHMRG): a formula using age, arrival by ambulance, blood pressure, heart rate, oxygen saturation, creatinine, potassium, troponin, active cancer and home metolazone. It predicts the chance of death within 7 days, in five risk groups.",
       evidence: "Derived in about 12,500 ED heart-failure visits in Ontario (Lee 2012) and validated prospectively in 9 EDs (Lee 2019). In the COACH trial (NEJM 2023, 10 hospitals, 5,452 patients), an EHMRG-guided pathway — low-risk patients discharged with rapid clinic follow-up, high-risk admitted — reduced death or cardiovascular hospitalization at 30 days. Strength: high — one of the few ED scores tested in a trial of patient outcomes."
     },
     "cha2ds2-vasc": {
