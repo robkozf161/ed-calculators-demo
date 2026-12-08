@@ -83,6 +83,11 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
  * The LOINC codes below are standard codes that Epic sites commonly map their lab components to.
  * the local lab analysts should confirm which LOINC codes the local result components actually carry,
  * and add or remove codes here. Nothing else in the app needs to change.
+ *
+ * v0.2.2 (12/8/2026): LOINC codes and component IDs checked against the local Beaker component list
+ * (RecordViewer_LRR_Search_12072026, from Vanessa Shealey). epicIds = local component record IDs, confirmed on screen;
+ * used only if Epic sends them as a coding on the result. exclude = look-alike rows (urine, CSF, fluid, i-STAT...).
+ * the local EKG components have no LOINC codes, so they are matched by name.
  */
 (function (root) {
   const CONFIG = {
@@ -107,23 +112,25 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     // key: { label, loinc: [...], text: regex fallback on the result name, unit: canonical unit,
     //        convert: { "<unit as Epic sends it, lower-case>": factor or function }, windowHours }
     LABS: {
-      SODIUM:      { label: "Sodium", loinc: ["2951-2", "2947-0", "32717-1", "39791-9"], text: /^sodium\b|^na\b/i, unit: "mmol/L",
+      SODIUM:      { label: "Sodium", loinc: ["2951-2", "2947-0", "32717-1", "39791-9"], text: /^sodium\b|^na\b/i, exclude: /urine|fecal|stool|24 ?h/i, unit: "mmol/L",
                      convert: { "mmol/l": 1, "meq/l": 1 }, windowHours: 24 },
-      CHLORIDE:    { label: "Chloride", loinc: ["2075-0", "2069-3", "41650-3"], text: /^chloride\b|^cl\b/i, unit: "mmol/L",
+      CHLORIDE:    { label: "Chloride", loinc: ["2075-0", "2069-3", "41650-3"], text: /^chloride\b|^cl\b/i, exclude: /urine|fecal|stool|24 ?h|venous|arterial|istat/i, unit: "mmol/L",
                      convert: { "mmol/l": 1, "meq/l": 1 }, windowHours: 24 },
-      BICARB:      { label: "Bicarbonate / total CO2", loinc: ["1963-8", "2028-9", "1959-6", "20565-8"], text: /bicarb|^co2\b|carbon dioxide|^tco2/i, unit: "mmol/L",
+      BICARB:      { label: "Bicarbonate / total CO2", loinc: ["1963-8", "2028-9", "2026-3", "1959-6", "20565-8"], text: /bicarb|^co2\b|carbon dioxide|^tco2|^total co2/i,
+                     epicIds: ["1230324700"], exclude: /arterial|venous|istat|capillary|cord|urine|fluid|base (excess|deficit)/i, unit: "mmol/L",
                      convert: { "mmol/l": 1, "meq/l": 1 }, windowHours: 24 },
-      GLUCOSE:     { label: "Glucose", loinc: ["2345-7", "2339-0", "41653-7", "2340-8", "14749-6", "15074-8"], text: /^glucose\b/i, unit: "mg/dL",
+      GLUCOSE:     { label: "Glucose", loinc: ["2345-7", "2339-0", "41653-7", "2340-8", "14749-6", "15074-8"], text: /^glucose\b/i, exclude: /\bhour\b|\bhr\b|csf|fluid|\bua\b|urine|confirmation|tolerance/i, unit: "mg/dL",
                      convert: { "mg/dl": 1, "mmol/l": 18.016 }, windowHours: 24 },
-      BUN:         { label: "BUN", loinc: ["3094-0", "6299-2", "14937-7", "22664-7"], text: /^bun\b|urea nitrogen|^urea\b/i, unit: "mg/dL",
+      BUN:         { label: "BUN", loinc: ["3094-0", "6299-2", "14937-7", "22664-7"], text: /^bun\b|urea nitrogen|^urea\b/i, exclude: /urine|ratio|venous|istat/i, unit: "mg/dL",
                      convert: { "mg/dl": 1, "mmol/l": 2.801 }, windowHours: 24 },
-      CALCIUM:     { label: "Calcium (total)", loinc: ["17861-6", "2000-8", "49765-1"], text: /^calcium\b(?!.*ion)/i, unit: "mg/dL",
+      CALCIUM:     { label: "Calcium (total)", loinc: ["17861-6", "2000-8", "49765-1"], text: /^calcium\b(?!.*ion)/i, exclude: /urine|24 ?h|crystal|ratio|ioni[sz]ed/i, unit: "mg/dL",
                      convert: { "mg/dl": 1, "mmol/l": 4.008 }, windowHours: 24 },
       ICALCIUM:    { label: "Ionized calcium", loinc: ["1994-3", "17863-2", "12180-6", "1995-0"], text: /ionized calcium|calcium.*ionized|^ica\b/i, unit: "mmol/L",
                      convert: { "mmol/l": 1, "mg/dl": 1 / 4.008 }, windowHours: 24 },
-      ALBUMIN:     { label: "Albumin", loinc: ["1751-7", "61151-7", "61152-5", "2862-1"], text: /^albumin\b/i, unit: "g/dL",
+      ALBUMIN:     { label: "Albumin", loinc: ["1751-7", "61151-7", "61152-5", "2862-1"], text: /^albumin\b/i, exclude: /urine|csf|fluid|micro|ratio|24 ?h|prealbumin/i, unit: "g/dL",
                      convert: { "g/dl": 1, "g/l": 0.1 }, windowHours: 72 },
-      OSMOLALITY:  { label: "Osmolality, serum (measured)", loinc: ["2692-2", "2695-5"], text: /osmolality.*(serum|plasma)|^osmolality\b|^osmo\b/i, unit: "mOsm/kg",
+      OSMOLALITY:  { label: "Osmolality, serum (measured)", loinc: ["2692-2", "2695-5"], text: /osmolality.*(serum|plasma)|^osmolality\b|^osmo\b/i,
+                     epicIds: ["1230272600"], exclude: /urine|stool|fecal/i, unit: "mOsm/kg",
                      convert: { "mosm/kg": 1, "mosm/kg h2o": 1, "mosm/kg{h2o}": 1, "mmol/kg": 1 }, windowHours: 24 },
       ETHANOL:     { label: "Ethanol", loinc: ["5643-2", "5640-8", "15120-9"], text: /ethanol|alcohol.*(serum|blood)|^etoh/i, unit: "mg/dL",
                      convert: { "mg/dl": 1, "g/l": 100, "g/dl": 1000, "%": 1000, "mmol/l": 4.607 }, windowHours: 24, belowDetectionAsZero: true },
@@ -134,11 +141,13 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
                      feuLoinc: ["48065-7", "48067-3"], dduLoinc: ["48066-5", "48058-2"],
                      windowHours: 24 },
       // --- added in v0.2 ---
-      HGB:        { label: "Hemoglobin", loinc: ["718-7", "20509-6", "30313-1", "30350-3", "30352-9"], text: /^h(a)?emoglobin\b|^hgb\b|^hb\b/i, unit: "g/dL",
+      HGB:        { label: "Hemoglobin", loinc: ["718-7", "20509-6", "30313-1", "30350-3", "30352-9"], text: /^h(a)?emoglobin\b|^hgb\b|^hb\b/i,
+                    exclude: /plasma|a1c|a2|electroph|fetal|arterial|venous|istat|urine|capillary|evaluation|quantitation|other|^h(a)?emoglobin [acefs]\b|carboxy|met/i, unit: "g/dL",
                     convert: { "g/dl": 1, "g/l": 0.1, "mmol/l": 1.611 }, windowHours: 24 },
-      HCT:        { label: "Hematocrit", loinc: ["4544-3", "20570-8", "31100-1"], text: /^h(a)?ematocrit\b|^hct\b/i, unit: "%",
+      HCT:        { label: "Hematocrit", loinc: ["4544-3", "20570-8", "31100-1"], text: /^h(a)?ematocrit\b|^hct\b/i, exclude: /arterial|venous|istat|fluid/i, unit: "%",
                     convert: { "%": 1, "l/l": 100 }, windowHours: 24 },
-      WBC:        { label: "WBC", loinc: ["6690-2", "26464-8", "804-5"], text: /^wbc\b|white blood cell|leukocytes/i, unit: "10^3/µL",
+      WBC:        { label: "WBC", loinc: ["6690-2", "26464-8", "804-5"], text: /^wbc\b|white blood cell|leukocytes/i,
+                    epicIds: ["1230341800"], exclude: /urine|\bua\b|csf|fluid|stool|cast|clump|wet prep|morpholog|semen|manual/i, unit: "10^3/µL",
                     convert: { "10*3/ul": 1, "10^3/ul": 1, "k/ul": 1, "x10e3/ul": 1, "thou/ul": 1, "10*9/l": 1, "10^9/l": 1, "/ul": 0.001, "cells/ul": 0.001 }, windowHours: 24 },
       PLT:        { label: "Platelets", loinc: ["777-3", "26515-7", "778-1"], text: /^platelet|^plt\b/i, unit: "10^3/µL",
                     convert: { "10*3/ul": 1, "10^3/ul": 1, "k/ul": 1, "x10e3/ul": 1, "thou/ul": 1, "10*9/l": 1, "10^9/l": 1, "/ul": 0.001 }, windowHours: 24 },
@@ -146,26 +155,27 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
                     convert: { "/ul": 1, "cells/ul": 1, "10*3/ul": 1000, "10^3/ul": 1000, "k/ul": 1000, "x10e3/ul": 1000, "thou/ul": 1000, "10*9/l": 1000, "10^9/l": 1000 }, windowHours: 24 },
       INR:        { label: "INR", loinc: ["6301-6", "34714-6", "46418-0"], text: /\binr\b/i, unit: "",
                     convert: { "{inr}": 1, "inr": 1, "ratio": 1, "{ratio}": 1 }, windowHours: 24 },
-      CREAT:      { label: "Creatinine", loinc: ["2160-0", "38483-4", "14682-9", "59826-8"], text: /^creatinine\b/i, unit: "mg/dL",
+      CREAT:      { label: "Creatinine", loinc: ["2160-0", "38483-4", "14682-9", "59826-8"], text: /^creatinine\b/i, exclude: /urine|clearance|excretion|ratio|manual|sendout|arup/i, unit: "mg/dL",
                     convert: { "mg/dl": 1, "umol/l": 1 / 88.4, "µmol/l": 1 / 88.4, "mcmol/l": 1 / 88.4 }, windowHours: 24 },
-      POTASSIUM:  { label: "Potassium", loinc: ["2823-3", "6298-4", "32713-0", "39789-3"], text: /^potassium\b|^k\b/i, unit: "mmol/L",
+      POTASSIUM:  { label: "Potassium", loinc: ["2823-3", "6298-4", "32713-0", "39789-3"], text: /^potassium\b|^k\b/i, exclude: /urine|fecal|stool|24 ?h/i, unit: "mmol/L",
                     convert: { "mmol/l": 1, "meq/l": 1 }, windowHours: 24 },
-      PH:         { label: "pH (blood gas)", loinc: ["2744-1", "11558-4", "2746-6", "33254-4"], text: /^ph\b|ph, (arterial|venous)|blood ph/i, unit: "",
+      PH:         { label: "pH (blood gas)", loinc: ["2744-1", "11558-4", "2746-6", "33254-4"], text: /^ph\b|ph, (arterial|venous)|blood ph/i, exclude: /urine|stool|fecal|capillary|cord|fluid|preterm/i, unit: "",
                     convert: { "[ph]": 1, "ph": 1 }, windowHours: 24 },
-      PAO2:       { label: "PaO2", loinc: ["2703-7", "11556-8"], text: /^pa?o2\b|po2, arterial/i, unit: "mmHg",
+      PAO2:       { label: "PaO2", loinc: ["2703-7", "11556-8"], text: /^pa?o2\b|po2, arterial/i, exclude: /venous|preterm|capillary|saturation/i, unit: "mmHg",
                     convert: { "mmhg": 1, "mm[hg]": 1, "kpa": 7.50062 }, windowHours: 24 },
-      PCT:        { label: "Procalcitonin", loinc: ["33959-8", "75241-0"], text: /procalcitonin/i, unit: "ng/mL",
+      PCT:        { label: "Procalcitonin", loinc: ["33959-8", "75241-0"], text: /procalcitonin/i, epicIds: ["1230292300"], unit: "ng/mL",
                     convert: { "ng/ml": 1, "ug/l": 1, "µg/l": 1, "mcg/l": 1 }, windowHours: 24 },
       NTPROBNP:   { label: "NT-proBNP", loinc: ["33762-6", "83107-3", "71425-3"], text: /nt-?pro-?bnp/i, unit: "pg/mL",
                     convert: { "pg/ml": 1, "ng/l": 1 }, windowHours: 72 },
       TROPONIN_T: { label: "Troponin T (hs)", loinc: ["67151-1", "6598-7"], text: /troponin t|\btnt\b|hs-?tnt/i, unit: "ng/L",
                     convert: { "ng/l": 1, "pg/ml": 1, "ng/ml": 1000, "ug/l": 1000, "µg/l": 1000 }, windowHours: 24 },
       // added for the anion gap "consider" panel (LOINC codes to confirm against the local lab build; text matching is the backup)
-      LACTATE:    { label: "Lactate", loinc: ["2524-7", "32693-4", "2518-9", "2519-7", "32133-1"], text: /lactate|lactic acid/i, unit: "mmol/L",
+      LACTATE:    { label: "Lactate", loinc: ["2524-7", "32693-4", "2518-9", "2519-7", "32133-1"], text: /lactate|lactic acid/i, exclude: /csf|dehydrogenase|\bldh?\b|fluid/i, unit: "mmol/L",
                     convert: { "mmol/l": 1, "meq/l": 1, "mg/dl": 1 / 9.008 }, windowHours: 24 },
-      BHB:        { label: "Beta-hydroxybutyrate", loinc: ["53060-9", "2125-3", "73900-3"], text: /hydroxybutyr|\bbhb\b|b-?ohb|beta.?hydroxy/i, unit: "mmol/L",
+      BHB:        { label: "Beta-hydroxybutyrate", loinc: ["53060-9", "2125-3", "73900-3", "43923-2"], text: /hydroxybutyr|\bbhb\b|b-?ohb|beta.?hydroxy/i, epicIds: ["1230133100"], unit: "mmol/L",
                     convert: { "mmol/l": 1, "mg/dl": 1 / 10.41 }, windowHours: 24 },
-      CK:         { label: "CK (creatine kinase)", loinc: ["2157-6"], text: /^c(p)?k\b|creatine kinase|creatine phosphokinase/i, unit: "U/L",
+      CK:         { label: "CK (creatine kinase)", loinc: ["2157-6"], text: /^c(p)?k\b|creatine kinase|creatine phosphokinase/i, loincNeedsName: true,
+                     exclude: /myositis|macro|-\s?(mb|bb|mm)\b|\b(mb|bb|mm)\b|isoenz/i, unit: "U/L",
                     convert: { "u/l": 1, "iu/l": 1, "[iu]/l": 1 }, windowHours: 24 },
       SALICYLATE: { label: "Salicylate", loinc: ["4024-6", "3693-9"], text: /salicyl|aspirin level|\basa\b/i, unit: "mg/dL",
                     convert: { "mg/dl": 1, "mg/l": 0.1, "ug/ml": 0.1, "µg/ml": 0.1, "mcg/ml": 0.1, "mmol/l": 13.81 }, windowHours: 24, belowDetectionAsZero: true },
@@ -174,10 +184,10 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       // Whether they are returned by Observation.Search (Labs) must be confirmed with the analysts; matching by name is the backup.
       EGFR:        { label: "eGFR", loinc: ["98979-8", "62238-1", "33914-3", "48642-3", "48643-1"], text: /\begfr\b|glomerular filtration/i, unit: "mL/min/1.73m2",
                      convert: { "ml/min/1.73m2": 1, "ml/min/{1.73_m2}": 1, "ml/min/1.73sqm": 1, "ml/min/1.73m²": 1, "": 1 }, windowHours: 24 },
-      ECG_QRS:     { label: "ECG QRS duration", loinc: ["8633-2"], text: /qrs\s*dur/i, unit: "ms", convert: { "ms": 1, "msec": 1 }, windowHours: 12 },
-      ECG_QTC:     { label: "ECG QTc (Bazett)", loinc: ["8636-3", "8634-8"], text: /\bqtc/i, unit: "ms", convert: { "ms": 1, "msec": 1 }, windowHours: 12 },
-      ECG_AXIS:    { label: "ECG QRS axis", loinc: ["8632-4"], text: /qrs\s*axis/i, unit: "deg", convert: { "deg": 1, "degrees": 1, "°": 1, "": 1 }, windowHours: 12 },
-      TROPONIN:    { label: "Troponin", loinc: ["10839-9", "42757-5", "49563-0", "89579-7", "6598-7", "67151-1", "48425-3", "48426-1"], text: /troponin|\btn[it]\b|hs-?tn/i,
+      ECG_QRS:     { label: "ECG QRS duration", loinc: ["8633-2"], text: /qrs\s*dur/i, unit: "ms", convert: { "ms": 1, "msec": 1 }, windowHours: 12, textEvenWithLoinc: true },
+      ECG_QTC:     { label: "ECG QTc (Bazett)", loinc: ["8636-3", "8634-8"], text: /\bqtc/i, unit: "ms", convert: { "ms": 1, "msec": 1 }, windowHours: 12, textEvenWithLoinc: true },
+      ECG_AXIS:    { label: "ECG QRS axis", loinc: ["8632-4"], text: /qrs\s*axis/i, unit: "deg", convert: { "deg": 1, "degrees": 1, "°": 1, "": 1 }, windowHours: 12, textEvenWithLoinc: true },
+      TROPONIN:    { label: "Troponin", loinc: ["10839-9", "42757-5", "49563-0", "89579-7", "6598-7", "67151-1", "48425-3", "48426-1"], text: /troponin|\btn[it]\b|hs-?tn/i, loincNeedsName: true,
                      unit: null /* compared to its own upper reference limit, so units are kept as sent */, convert: null, windowHours: 24 }
     },
 
@@ -212,7 +222,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       dDimerVteCutoff: 230,              // ng/mL DDU; "VTE cut-off is 230 ng/mL DDU"
       dDimerRefHigh: 300,                // ng/mL DDU reference range — not for VTE decisions
       troponinAssay: "hs-TnI",           // "Troponin, High Sensitive", pg/mL, sex-specific limits (hs-TnT not used at local)
-      troponinULN: { male: 54, female: 34, units: ["pg/ml", "ng/l"] },  // 99th-percentile upper reference limits
+      troponinULN: { male: 54, female: 34, units: ["pg/ml", "ng/l"] },
+      troponinNotMainLab: /urgent care|bedside|\bpoc\b|i-?stat/i, // these assays may have other limits: never apply 54/34 to them  // 99th-percentile upper reference limits
       lactateULN: 2.2,                   // mmol/L (range 0.5–2.20)
       bunULN: 23,                        // mg/dL, main hospital range 9–23
       creatinineULN: 1.1,                // mg/dL, main hospital range 0.5–1.1
@@ -228,8 +239,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
 
     // --- Qualitative results (urinalysis): text values such as "Negative", "Trace", "1+" ---
     QUAL: {
-      UA_LE:      { label: "Urine leukocyte esterase", loinc: ["5799-2", "60026-2"], text: /leuko(cyte)? esterase/i, windowHours: 24 },
-      UA_NITRITE: { label: "Urine nitrite", loinc: ["5802-4"], text: /nitrite/i, windowHours: 24 },
+      UA_LE:      { label: "Urine leukocyte esterase", loinc: ["5799-2", "60026-2"], text: /leuko(cyte)? esterase/i, epicIds: ["1230243800"], windowHours: 24 },
+      UA_NITRITE: { label: "Urine nitrite", loinc: ["5802-4", "50558-6"], text: /nitrite/i, epicIds: ["1230264400"], windowHours: 24 },
       UA_WBC:     { label: "Urine WBC per HPF", loinc: ["5821-4", "30405-3", "20408-1"], text: /wbc.*(urine|hpf)|urine.*wbc/i, windowHours: 24 }
     },
 
@@ -339,12 +350,22 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   }
 
   // Match an Observation (or one of its components) against a lab/vital definition.
+  // Order: (1) excluded names never match (urine/CSF/fluid/i-STAT look-alikes);
+  //        (2) local Epic component ID, if Epic sends it as a non-LOINC coding;
+  //        (3) LOINC (optionally also requiring the name to match, where local reuses one LOINC for different tests);
+  //        (4) name, only when the result carries no LOINC (or the definition allows name matching anyway).
   function matchesDef(codeCC, def) {
     const cs = codings(codeCC);
-    if (cs.some(c => c.system && /loinc/i.test(c.system) && def.loinc.includes(c.code))) return "loinc";
-    // Text fallback only when no LOINC is present on the result at all (avoids matching the wrong component).
-    const hasLoinc = cs.some(c => c.system && /loinc/i.test(c.system));
-    if (!hasLoinc && def.text && def.text.test(ccText(codeCC))) return "text";
+    const name = ccText(codeCC);
+    if (def.exclude && def.exclude.test(name)) return null;
+    const isLoinc = c => c.system && /loinc/i.test(c.system);
+    if (def.epicIds && cs.some(c => !isLoinc(c) && c.code != null && def.epicIds.includes(String(c.code)))) return "id";
+    if (cs.some(c => isLoinc(c) && (def.loinc || []).includes(c.code))) {
+      if (def.loincNeedsName && def.text && !def.text.test(name)) return null;
+      return "loinc";
+    }
+    const hasLoinc = cs.some(isLoinc);
+    if ((!hasLoinc || def.textEvenWithLoinc) && def.text && def.text.test(name)) return "text";
     return null;
   }
 
@@ -412,6 +433,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     const shown = (h.pv.comparator || "") + pretty + (h.pv.unit ? " " + h.pv.unit : "");
     let source = (kind || "Lab") + ": " + (h.e.name || def.label) + " " + shown + (ageMs != null ? " · " + fmtAgo(ageMs) : " · time unknown");
     if (h.how === "text") source += " · matched by name, not LOINC";
+    if (h.how === "id") source += " · matched by local component ID";
     if (conv.assumed) source += " · no unit sent, assumed " + (def.unit || "");
     if (belowDetection) source += " · below detection, counted as 0";
     return {
@@ -573,7 +595,8 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     ctx.sex = bio.sex; ctx.sexSource = bio.source;
     // local hs-troponin I: sex-specific 99th-percentile limits, applied by biological sex when the result is in pg/mL (= ng/L).
     const T = ctx.labs.TROPONIN, S = C.SITE && C.SITE.troponinULN;
-    if (T && T.value != null && S && ctx.sex && S.units.includes(String(T.rawUnit || "").toLowerCase().replace(/\s/g, ""))) {
+    const mainLab = !(C.SITE && C.SITE.troponinNotMainLab && C.SITE.troponinNotMainLab.test(String(T && T.source || "")));
+    if (T && T.value != null && S && ctx.sex && mainLab && S.units.includes(String(T.rawUnit || "").toLowerCase().replace(/\s/g, ""))) {
       const uln = S[ctx.sex];
       if (uln != null) { T.refHigh = uln; T.refSource = "local hs-troponin 99th percentile, " + ctx.sex + " " + uln + " pg/mL (male 54 / female 34)"; }
     } else if (T && T.value != null && T.refHigh == null && C.SITE && C.SITE.troponinIConventionalULN && /^ng\/ml$/i.test(String(T.rawUnit || "").replace(/\s/g, ""))) {
@@ -707,17 +730,19 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     if (!r || !r.all || !r.all.length) return { value: null, source: "No troponin in the chart's look-back window — choose once results are back." };
     const pts = r.all.slice(0, 4).map(x => (x.c || "") + x.v + (x.u ? " " + x.u : "") + (x.t ? " (" + new Date(x.t).toLocaleString([], { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }) + ")" : ""));
     let delta = "";
-    if (r.all.length >= 2 && r.all[0].t && r.all[1].t) {
+    const base = n => String(n || "").toLowerCase().replace(/,?\s*(baseline|\d+\s*hr?s?)\s*$/, "").trim();
+    const sameAssay = r.all.length >= 2 && String(r.all[0].u || "").toLowerCase() === String(r.all[1].u || "").toLowerCase() && base(r.all[0].name) === base(r.all[1].name);
+    if (sameAssay && r.all[0].t && r.all[1].t) {
       const mins = Math.round((Date.parse(r.all[0].t) - Date.parse(r.all[1].t)) / 60000);
       delta = " · change " + U.r1(r.all[0].v - r.all[1].v) + " over " + (mins >= 90 ? U.r1(mins / 60) + " h" : mins + " min");
     }
-    return { value: null, source: "Chart troponin, newest first: " + pts.join(", ") + delta + ". Apply the lab's 0/1-h or 0/2-h cut-offs for this assay." };
+    return { value: null, source: "Chart troponin, newest first: " + pts.join(", ") + delta + ". Apply the local approved 0/1-h or 0/3-h cut-offs for this assay (local draws at 0, 1 and 3 h)." };
   }
   const STEP1 = [
     { key: "cpAlt", label: "Other emergencies considered and not suspected (PE, aortic dissection, pericarditis/tamponade, heart failure, other serious causes)", type: "bool", group: S1 },
     { key: "cpEcg", label: "ECG nonischemic (no new ST elevation or depression, no new ischemic T-wave inversion)", type: "bool", group: S1 },
     { key: "cpTrop", label: "hs-troponin result by the pathway", type: "choice", group: S1, auto: { kind: "custom", fn: tropSeries }, options: [
-      { value: "low", label: "Low: rule-out by the lab's 0/1-h or 0/2-h hs-troponin algorithm" },
+      { value: "low", label: "Low: rule-out by the local 0/1-h or 0/3-h hs-troponin algorithm" },
       { value: "single", label: "Single hs-troponin below the limit of detection, drawn ≥ 3 h after symptom onset" },
       { value: "inter", label: "Intermediate: between rule-out and rule-in" },
       { value: "high", label: "High: rule-in value or significant rise" },
@@ -736,7 +761,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   function pathway(v) {
     const trop = v.cpTrop, ecg = v.cpEcg, alt = v.cpAlt;
     if (trop == null && ecg == null && alt == null) return null;
-    const tropText = { low: "hs-troponin rule-out by 0/1-h or 0/2-h algorithm", single: "single hs-troponin below the limit of detection, drawn ≥ 3 h after symptom onset",
+    const tropText = { low: "hs-troponin rule-out by 0/1-h or 0/3-h algorithm", single: "single hs-troponin below the limit of detection, drawn ≥ 3 h after symptom onset",
       inter: "hs-troponin in the intermediate zone", high: "hs-troponin rule-in value or significant rise", pending: "hs-troponin testing not finished" }[trop] || "hs-troponin not yet classified";
     if (ecg === false || trop === "high")
       return { status: "notlow", level: "high", headline: "NOT low risk by the hs-troponin pathway",
@@ -825,11 +850,11 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
     exportsForTest: { troponinPoints, agePoints, riskPoints, pathway },
     caveats: [
       "Step 1 follows the 2022 ACC Expert Consensus Decision Pathway: with high-sensitivity troponin, a rule-out result plus a nonischemic ECG is enough for early discharge; adding a risk score is optional (it adds a little safety at the cost of fewer discharges).",
-      "The 0/1-h and 0/2-h cut-offs are specific to each troponin assay. Use the values the local lab and cardiology have approved for the local hs-troponin I; the app shows the chart values but does not apply cut-offs until local confirms them.",
+      "The 0/1-h and 0/3-h cut-offs are specific to each troponin assay. Use the values the local lab and cardiology have approved for the local hs-troponin I; the app shows the chart values but does not apply cut-offs until local confirms them.",
       "The pathway applies only after other emergencies (PE, aortic dissection, heart failure, etc.) are reasonably excluded, and not to patients with STEMI or hemodynamic instability.",
       "Not for STEMI, new ischemic EKG changes needing immediate treatment, hemodynamic instability, or an obvious non-cardiac cause.",
       "Troponin points use the patient's own sex-specific 99th-percentile limit (local hs-troponin I: male 54, female 34 pg/mL): ≤ 1× = 0, > 1 to < 3× = 1, ≥ 3× = 2 (JACC expert panel 2019; Fourth Universal Definition of MI). HEART was derived with conventional assays.",
-      "Do not let the troponin points replace serial high-sensitivity testing: any hs-troponin above the limit excludes early discharge, and most hs pathways pair HEAR ≤ 3 with 0/2-h troponins.",
+      "Do not let the troponin points replace serial high-sensitivity testing: any hs-troponin above the limit excludes early discharge, and pair a low HEAR score with serial hs-troponins (local: 0, 1 and 3 h).",
       "Risk factors not on the problem list (family history especially) must be checked by the clinician."
     ],
     references: [
@@ -1233,9 +1258,13 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
       auto: { kind: "custom", fn: ctx => {
         const r = ctx.labs.DDIMER;
         if (!r) return C.SITE && C.SITE.dDimerUnit ? { value: C.SITE.dDimerUnit, source: "The local lab reports D-dimer in ng/mL " + C.SITE.dDimerUnit + " (pre-selected)" } : { value: null };
-        if (C.LABS.DDIMER.feuLoinc.includes(r.loinc) || /feu/i.test(r.rawUnit || "")) return { value: "FEU", source: "From result code/unit: FEU" };
-        if (C.LABS.DDIMER.dduLoinc.includes(r.loinc) || /ddu/i.test(r.rawUnit || "")) return { value: "DDU", source: "From result code/unit: DDU" };
-        if (C.SITE && C.SITE.dDimerUnit) return { value: C.SITE.dDimerUnit, source: "The local lab reports D-dimer in ng/mL " + C.SITE.dDimerUnit + " (confirm on the result)" };
+        // The unit text on the result wins. LOINC is not trusted at local: the main-lab D-dimer carries both an FEU code
+        // (item 70, 48065-7) and a DDU code (item 71, 48066-5), so the code can contradict the real unit.
+        if (/feu/i.test(r.rawUnit || "")) return { value: "FEU", source: "From result unit: FEU" };
+        if (/ddu/i.test(r.rawUnit || "")) return { value: "DDU", source: "From result unit: DDU" };
+        if (C.SITE && C.SITE.dDimerUnit) return { value: C.SITE.dDimerUnit, source: "The local lab reports D-dimer in ng/mL " + C.SITE.dDimerUnit + " (unit type not on the result — confirm)" };
+        if (C.LABS.DDIMER.feuLoinc.includes(r.loinc)) return { value: "FEU", source: "From result code: FEU (confirm on the result)" };
+        if (C.LABS.DDIMER.dduLoinc.includes(r.loinc)) return { value: "DDU", source: "From result code: DDU (confirm on the result)" };
         return { value: null, source: "Unit type not identifiable from the result — select it" };
       } },
       options: [{ value: "DDU", label: "DDU (D-dimer units) — local" }, { value: "FEU", label: "FEU (fibrinogen-equivalent units) — outside labs" }] },
@@ -2021,7 +2050,7 @@ footer { font-size:11.5px; color:var(--muted); padding: 6px 14px 16px; }
   const ABOUT = {
     "heart": {
       decision: "Can this chest-pain patient go home without more cardiac testing?",
-      what: "Step 1 is the 2022 ACC hs-troponin pathway: if the lab's 0/1-h or 0/2-h algorithm rules out MI (or a single hs-troponin is below the limit of detection ≥ 3 h after symptom onset), the ECG is nonischemic, and other emergencies are not suspected, the patient is low risk (30-day death or MI < 1%) and can go home without further testing. No risk score is needed, and you can copy Step 1 with its references. Step 2 is the HEART score (History, ECG, Age, Risk factors, Troponin; 0–3 low, 4–6 moderate, 7–10 high). Use it when the troponin is in the intermediate zone (HEART ≤ 3 plus rapid follow-up supports discharge), when Step 1 isn't met, or when you want the score anyway.",
+      what: "Step 1 is the 2022 ACC hs-troponin pathway: if the local 0/1-h or 0/3-h algorithm rules out MI (local draws hs-troponin at 0, 1 and 3 h) (or a single hs-troponin is below the limit of detection ≥ 3 h after symptom onset), the ECG is nonischemic, and other emergencies are not suspected, the patient is low risk (30-day death or MI < 1%) and can go home without further testing. No risk score is needed, and you can copy Step 1 with its references. Step 2 is the HEART score (History, ECG, Age, Risk factors, Troponin; 0–3 low, 4–6 moderate, 7–10 high). Use it when the troponin is in the intermediate zone (HEART ≤ 3 plus rapid follow-up supports discharge), when Step 1 isn't met, or when you want the score anyway.",
       evidence: "The 2022 ACC Expert Consensus Decision Pathway and the 2021 AHA/ACC chest pain guideline make hs-troponin algorithms plus a nonischemic ECG the main early-discharge tool. In more than 9,600 patients across 15 studies, a single hs-troponin below the limit of detection had a 99.8% negative predictive value for MI or death at 30 days. HEART, EDACS and TIMI predate hs-troponin, and adding them to an hs-troponin rule-out adds little. HEART itself: validated in 2,388 patients (Backus 2013; 6-week events 1.7% / 16.6% / 50.1%) and in the HEART Pathway trial (Mahler 2015). Strength: high for both; the hs-troponin cut-offs must match the local assay."
     },
     "syncope": {
